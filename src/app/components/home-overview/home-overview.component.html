@@ -1,0 +1,340 @@
+<section class="overview" aria-label="Resumen de Musex">
+
+  <!-- =====================================================
+       ACCESOS Y CIFRAS
+  ====================================================== -->
+
+  <div class="overview-tiles">
+
+    @for (tile of tiles(); track tile.route) {
+
+      <a class="tile" [routerLink]="tile.route">
+
+        <span class="tile-icon" aria-hidden="true">
+
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            @for (part of paths(tile.icon); track $index) {
+
+              @switch (part.kind) {
+
+                @case ('circle') {
+                  <circle
+                    [attr.cx]="circle(part.value).x"
+                    [attr.cy]="circle(part.value).y"
+                    [attr.r]="circle(part.value).r"
+                  />
+                }
+
+                @case ('rect') {
+                  <rect
+                    [attr.x]="rect(part.value).x"
+                    [attr.y]="rect(part.value).y"
+                    width="7"
+                    height="7"
+                    rx="1"
+                  />
+                }
+
+                @default {
+                  <path [attr.d]="part.value" />
+                }
+              }
+            }
+          </svg>
+
+        </span>
+
+        <span class="tile-text">
+          <small>{{ tile.label }}</small>
+          <strong>{{ tile.value }}</strong>
+          <em>{{ tile.hint }}</em>
+        </span>
+
+      </a>
+    }
+
+  </div>
+
+  <!-- =====================================================
+       DETALLE
+  ====================================================== -->
+
+  <div class="overview-columns">
+
+    <!-- Añadido recientemente -->
+
+    <section class="panel">
+
+      <header class="panel-head">
+        <h2>Añadido recientemente</h2>
+        <a routerLink="/library">Ver biblioteca</a>
+      </header>
+
+      @if (recentTracks().length > 0) {
+
+        <ul class="recent">
+
+          @for (track of recentTracks(); track track.id) {
+
+            <li>
+
+              <button type="button" class="recent-row" (click)="play(track)">
+
+                <span class="recent-cover">
+
+                  @if (
+                    track.coverType === 'image' &&
+                    track.image &&
+                    track.image.trim()
+                  ) {
+
+                    <img
+                      [src]="track.image"
+                      [alt]="track.title"
+                      class="recent-cover-image"
+                      loading="lazy"
+                    />
+
+                  } @else if (track.coverType === 'icon') {
+
+                    <span
+                      class="recent-cover-icon"
+                      [style.background]="
+                        (track.coverColor || 'var(--musex-accent)') + '1a'
+                      "
+                    >
+
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        [attr.stroke]="track.coverColor || 'var(--musex-accent)'"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path [attr.d]="track.coverIcon"></path>
+                      </svg>
+
+                    </span>
+
+                  } @else {
+
+                    <svg
+                      class="recent-default-disc"
+                      viewBox="0 0 100 100"
+                      role="img"
+                      [attr.aria-label]="'Disco Musex para ' + track.title"
+                    >
+
+                      <!-- Borde exterior -->
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="47"
+                        fill="none"
+                        stroke="var(--musex-accent)"
+                        stroke-width="3"
+                        stroke-opacity="0.65"
+                      />
+
+                      <!-- Disco -->
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="43"
+                        fill="var(--musex-accent)"
+                      />
+
+                      <!-- Surcos -->
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="38"
+                        fill="none"
+                        stroke="#0d0e10"
+                        stroke-width="1.5"
+                        opacity="0.35"
+                      />
+
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="31"
+                        fill="none"
+                        stroke="#0d0e10"
+                        stroke-width="1"
+                        opacity="0.30"
+                      />
+
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="24"
+                        fill="none"
+                        stroke="#0d0e10"
+                        stroke-width="1"
+                        opacity="0.25"
+                      />
+
+                      <!-- Etiqueta central -->
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="13"
+                        fill="#0d0e10"
+                      />
+
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="3"
+                        fill="var(--musex-accent)"
+                      />
+
+                    </svg>
+
+                  }
+
+                </span>
+
+                <span class="recent-text">
+                  <strong>{{ track.title }}</strong>
+                  <small>{{ track.artist }}</small>
+                </span>
+
+                <span class="recent-date">{{ addedLabel(track) }}</span>
+
+              </button>
+
+            </li>
+          }
+
+        </ul>
+
+      } @else {
+
+        <p class="panel-empty">
+          Todavía no hay canciones. Agrega música o descárgala desde Explorar.
+        </p>
+      }
+
+    </section>
+
+    <!-- Artistas y descargas -->
+
+    <div class="overview-side">
+
+      <section class="panel">
+
+        <header class="panel-head">
+          <h2>Tus artistas</h2>
+          <a routerLink="/categories">Ver categorías</a>
+        </header>
+
+        @if (topArtists().length > 0) {
+
+          <div class="artists">
+
+            @for (artist of topArtists(); track artist.id) {
+
+              <a
+                class="artist"
+                [routerLink]="['/categories', artist.kind, artist.slug]"
+                [attr.title]="artist.name"
+              >
+
+                <span class="artist-art">
+
+                  @if (categories.imageUrl(artist); as url) {
+
+                    <img [src]="url" alt="" loading="lazy" />
+
+                  } @else if (artist.covers.length > 0) {
+
+                    <img [src]="artist.covers[0]" alt="" loading="lazy" />
+
+                  } @else {
+
+                    <b>{{ initial(artist.name) }}</b>
+                  }
+
+                </span>
+
+                <small>{{ artist.name }}</small>
+
+              </a>
+            }
+
+          </div>
+
+        } @else {
+
+          <p class="panel-empty">
+            Los artistas aparecen cuando tus canciones tienen ese dato.
+          </p>
+        }
+
+      </section>
+
+      <section class="panel">
+
+        <header class="panel-head">
+          <h2>Descargas</h2>
+          <a routerLink="/downloads">Ver descargas</a>
+        </header>
+
+        @if (activeDownloads().length > 0) {
+
+          <ul class="downloads">
+
+            @for (download of activeDownloads(); track download.id) {
+
+              <li>
+
+                <span class="download-title">{{ download.title }}</span>
+
+                <span class="download-bar">
+                  <i [style.width.%]="progress(download.progress)"></i>
+                </span>
+
+                <small>{{ progress(download.progress) }}%</small>
+
+              </li>
+            }
+
+          </ul>
+
+        } @else if (recentDownloads().length > 0) {
+
+          <ul class="downloads is-done">
+
+            @for (download of recentDownloads(); track download.id) {
+
+              <li>
+                <span class="download-title">{{ download.title }}</span>
+                <small>Completada</small>
+              </li>
+            }
+
+          </ul>
+
+        } @else {
+
+          <p class="panel-empty">No hay descargas por ahora.</p>
+        }
+
+      </section>
+
+    </div>
+
+  </div>
+
+</section>

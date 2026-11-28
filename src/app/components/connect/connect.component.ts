@@ -35,6 +35,7 @@ import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-
 
 interface StreamInfo {
   url: string;
+  altUrls?: string[];
   pairingCode: string;
   expiresAt: number;
   hostId: string;
@@ -83,6 +84,7 @@ export class ConnectComponent implements OnInit, OnDestroy {
   private timer: ReturnType<typeof setInterval> | null = null;
 
   private expiresAt = 0;
+  private pairedCount = -1;
 
   async ngOnInit(): Promise<void> {
 
@@ -115,10 +117,15 @@ export class ConnectComponent implements OnInit, OnDestroy {
 
       const info = await invoke<StreamInfo>('get_stream_info');
 
+      const alts = (info.altUrls ?? [])
+        .map(alt => `&alt=${encodeURIComponent(alt)}`)
+        .join('');
+
       const link =
         `${info.url}/?pair=${info.pairingCode}` +
         `&hid=${info.hostId}` +
-        `&host=${encodeURIComponent(info.hostName)}`;
+        `&host=${encodeURIComponent(info.hostName)}` +
+        alts;
 
       this.hostInfo.set(info);
       this.expiresAt = info.expiresAt;
@@ -165,7 +172,18 @@ export class ConnectComponent implements OnInit, OnDestroy {
   }
 
   async loadPaired(): Promise<void> {
+
     await this.connectionDialogs.loadPaired();
+
+    const count = this.paired().length;
+
+    // Al vincularse un teléfono su código se consume: se genera
+    // otro para poder vincular el siguiente sin reabrir la pantalla.
+    if (this.pairedCount >= 0 && count > this.pairedCount) {
+      void this.generate();
+    }
+
+    this.pairedCount = count;
   }
 
   async revoke(device: PairedDevice): Promise<void> {

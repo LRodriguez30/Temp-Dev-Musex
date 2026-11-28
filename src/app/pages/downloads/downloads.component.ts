@@ -3,7 +3,9 @@ import {
   computed,
   inject,
   OnInit,
-  signal
+  signal,
+  effect,
+  untracked
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
@@ -16,9 +18,14 @@ import { NotificationService } from '../../core/services/notification.service';
 import { PlayerService } from '../../core/services/player.service';
 import { DownloadHistoryService } from '../../core/services/download-history.service';
 import { LibraryService } from '../../core/services/library.service';
+import { CategoriesService } from '../../core/services/categories.service';
 
 import { DropZoneComponent } from '../../components/drop-zone/drop-zone.component';
 import { DownloadItemComponent } from '../../components/download-item/download-item.component';
+import {
+  PickerData,
+  PlaylistPickerComponent
+} from '../../components/playlist-picker/playlist-picker.component';
 import { CompletedDownloadComponent } from '../../components/completed-download/completed-download.component';
 
 
@@ -49,7 +56,8 @@ import { CompletedDownloadComponent } from '../../components/completed-download/
     FormsModule,
     DropZoneComponent,
     DownloadItemComponent,
-    CompletedDownloadComponent
+    CompletedDownloadComponent,
+    PlaylistPickerComponent
   ],
 
   templateUrl: './downloads.component.html',
@@ -94,6 +102,9 @@ export class DownloadsComponent
   private readonly downloadHistoryService =
     inject(DownloadHistoryService);
 
+  /** Imágenes de artistas y álbumes. */
+  private readonly categoriesService =
+    inject(CategoriesService);
 
   /**
    * Sistema de notificaciones.
@@ -154,6 +165,40 @@ export class DownloadsComponent
   private readonly addedToLibrary =
     signal<Set<string>>(new Set());
 
+  private readonly notifiedDuplicates = new Set<string>();
+
+  constructor() {
+
+    effect(() => {
+
+      const completed = this.downloadService.completed();
+      const library = this.libraryService.library();
+
+      for (const download of completed) {
+
+        if (
+          !this.downloadService.isSessionCompleted(download.id) ||
+          this.notifiedDuplicates.has(download.id)
+        ) {
+          continue;
+        }
+
+        this.notifiedDuplicates.add(download.id);
+
+        if (
+          library.some(track =>
+            this.matchesLibraryTrack(download, track)
+          )
+        ) {
+          untracked(() =>
+            this.notificationService.info(
+              `"${download.title}" ya estaba en tu música.`
+            )
+          );
+        }
+      }
+    });
+  }
 
   /**
    * Descargas completadas que todavía deben mostrarse.
@@ -207,6 +252,20 @@ export class DownloadsComponent
 
 
           // ---------------------------------------------------
+          // DESCARGAS COMPLETADAS EN ESTA SESIÓN
+          // ---------------------------------------------------
+
+          if (
+            this.downloadService.isSessionCompleted(
+              download.id
+            )
+          ) {
+
+            return true;
+          }
+
+
+          // ---------------------------------------------------
           // COMPROBAR CONTRA LA BIBLIOTECA
           // ---------------------------------------------------
 
@@ -224,7 +283,6 @@ export class DownloadsComponent
         }
       );
     });
-
 
   /**
    * URL introducida en el formulario.
@@ -503,6 +561,45 @@ export class DownloadsComponent
   }
 
 
+  // ============================================================
+  // SELECTOR DE CANCIONES DE UNA LISTA
+  // ============================================================
+
+  /** Datos del selector abierto (null = cerrado). */
+  readonly pickerData = signal<PickerData | null>(null);
+
+  private pickerResolve: ((ids: string[] | null) => void) | null = null;
+
+  private pickPlaylistEntries(
+    data: PickerData
+  ): Promise<string[] | null> {
+
+    return new Promise(resolve => {
+
+      this.pickerResolve = resolve;
+
+      this.pickerData.set(data);
+    });
+  }
+
+  onPickerConfirm(ids: string[]): void {
+    this.closePicker(ids);
+  }
+
+  onPickerCancel(): void {
+    this.closePicker(null);
+  }
+
+  private closePicker(ids: string[] | null): void {
+
+    const resolve = this.pickerResolve;
+
+    this.pickerResolve = null;
+    this.pickerData.set(null);
+
+    resolve?.(ids);
+  }
+
   /**
    * Lee una lista de YouTube y agrega sus videos a la cola.
    * Devuelve cuántos se agregaron.
@@ -533,27 +630,27 @@ export class DownloadsComponent
         return 0;
       }
 
-      const count = info.entries.length;
-
-      const confirmed = await this.confirmDialog.request({
-        title: 'Descargar lista',
-        message:
-          `«${info.title}» tiene ${count} ` +
-          `${count === 1 ? 'video' : 'videos'}` +
-          (info.truncated
-            ? ' (se muestran los primeros 300)'
-            : '') +
-          '. Se descargarán una por una. ¿Agregarlos todos?',
-        confirmLabel: 'Descargar'
+      // El usuario elige qué canciones de la lista descargar y confirma
+      // antes de que empiece cualquiera.
+      const chosen = await this.pickPlaylistEntries({
+        title: info.title,
+        entries: info.entries,
+        truncated: info.truncated
       });
 
-      if (!confirmed) {
+      if (!chosen || chosen.length === 0) {
         return 0;
       }
+
+      const wanted = new Set(chosen);
 
       let added = 0;
 
       for (const entry of info.entries) {
+
+        if (!wanted.has(entry.id)) {
+          continue;
+        }
 
         const download =
           this.downloadService.addDownload(
@@ -566,6 +663,14 @@ export class DownloadsComponent
         }
 
         added++;
+
+        if (info.thumbnail) {
+
+          this.downloadService.setAlbumCover(
+            download.id,
+            info.thumbnail
+          );
+        }
 
         this.startQueued(download.id);
       }
@@ -727,21 +832,24 @@ export class DownloadsComponent
     download: Download
   ): void {
 
+    // Fallida, pausada o ya cancelada: no hay nada que cancelar, se elimina de la cola.
     if (
-      download.status !==
-      'pending' &&
-      download.status !==
-      'downloading'
+      download.status !== 'pending' &&
+      download.status !== 'downloading'
     ) {
+
+      this.downloadService.remove(download.id);
+
+      this.notificationService.info(
+        `"${download.title}" fue eliminada de la cola.`
+      );
 
       return;
     }
 
-
     void this.downloadService.cancel(
       download.id
     );
-
 
     this.notificationService.info(
       download.status === 'downloading'
@@ -758,10 +866,16 @@ export class DownloadsComponent
     download: Download
   ): void {
 
-    this.downloadService.remove(
-      download.id
-    );
+    // Una descarga activa se cancela antes de quitarla.
+    if (
+      download.status === 'pending' ||
+      download.status === 'downloading'
+    ) {
+      void this.downloadService.cancel(download.id);
+      return;
+    }
 
+    this.downloadService.remove(download.id);
 
     this.notificationService.info(
       `"${download.title}" fue eliminada de la cola.`
@@ -1078,6 +1192,8 @@ export class DownloadsComponent
         }
       );
 
+      void this.applyAlbumCover(download, newFilePath);
+
 
       this.notificationService.success(
         `"${download.title}" fue agregada a tu música.`
@@ -1096,6 +1212,102 @@ export class DownloadsComponent
           ? error.message
           : 'No se pudo agregar el archivo a tu música.'
       );
+    }
+  }
+
+  /**
+   * Si la descarga venía de una lista de YouTube, usa la imagen de la
+   * lista como imagen del álbum, solo si ese álbum aún no tiene una.
+   */
+  private async applyAlbumCover(
+    download: Download,
+    newFilePath: string
+  ): Promise<void> {
+
+    const url =
+      this.downloadService.albumCoverFor(download.id);
+
+    if (!url) {
+      return;
+    }
+
+    try {
+
+      await this.libraryService.scanLibrary();
+
+      const target =
+        this.normalizePath(newFilePath);
+
+      const track =
+        this.libraryService.library().find(
+          item =>
+            this.normalizePath(item.path) === target
+        );
+
+      if (!track) {
+        return;
+      }
+
+      const category =
+        this.categoriesService.albums().find(
+          item => item.trackIds.includes(track.id)
+        );
+
+      // Sin álbum en los metadatos no hay categoría donde ponerla.
+      if (
+        category &&
+        !this.categoriesService.hasImage(category)
+      ) {
+
+        // Se prueban varias miniaturas: la de la lista y, si falla
+        // (404), las estándar del video, que siempre existen.
+        const videoId =
+          /[?&]v=([\w-]{11})/.exec(download.url)?.[1];
+
+        const candidates = [
+          url,
+          ...(videoId
+            ? [
+              `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+              `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`
+            ]
+            : [])
+        ];
+
+        let applied = false;
+
+        for (const candidate of candidates) {
+
+          applied =
+            await this.categoriesService.imageFromUrl(
+              category,
+              candidate,
+              true
+            );
+
+          if (applied) {
+            break;
+          }
+        }
+
+        if (!applied) {
+
+          this.notificationService.warning(
+            'No se pudo poner la imagen del álbum.'
+          );
+        }
+      }
+
+    } catch (error) {
+
+      console.error(
+        'No se pudo aplicar la imagen del álbum:',
+        error
+      );
+
+    } finally {
+
+      this.downloadService.forgetAlbumCover(download.id);
     }
   }
 

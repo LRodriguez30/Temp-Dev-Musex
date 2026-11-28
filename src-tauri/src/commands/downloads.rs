@@ -779,6 +779,30 @@ pub fn move_download_to_library(
         .map_err(|error| error.to_string())?;
 
     // ---------------------------------------------------------
+    // PORTADA DEL VIDEO
+    // ---------------------------------------------------------
+    //
+    // yt-dlp deja la portada junto al audio (<nombre>.jpg). Se copia
+    // a la carpeta de portadas con el ID final de la canción para que
+    // Musex la use como portada. El ID depende de la ruta, por eso
+    // solo puede calcularse aquí, ya movido el archivo.
+
+    let sidecar = source_path.with_extension("jpg");
+
+    if sidecar.is_file() {
+        let track_id =
+            crate::library::scanner::create_track_id(&destination_path);
+
+        let cover_target = storage
+            .covers_dir()
+            .join(format!("{track_id}.jpg"));
+
+        if std::fs::copy(&sidecar, &cover_target).is_ok() {
+            let _ = std::fs::remove_file(&sidecar);
+        }
+    }
+
+    // ---------------------------------------------------------
     // DEVOLVER RUTA FINAL
     // ---------------------------------------------------------
 
@@ -862,6 +886,8 @@ pub struct PlaylistInfo {
     pub entries: Vec<PlaylistEntry>,
     /// true si la lista tenía más videos que el máximo permitido.
     pub truncated: bool,
+    /// Imagen de la lista (la de mayor tamaño disponible).
+    pub thumbnail: Option<String>,
 }
 
 /// Obtiene el contenido de una lista de YouTube sin descargar nada.
@@ -934,6 +960,10 @@ pub async fn list_youtube_playlist(
 
     let truncated = raw_entries.len() >= MAX_PLAYLIST_ENTRIES;
 
+        // La imagen de la lista; si no trae, la del primer video.
+    let thumbnail = best_thumbnail(&json)
+        .or_else(|| raw_entries.first().and_then(best_thumbnail));
+
     let entries = raw_entries
         .iter()
         .filter_map(|entry| {
@@ -969,7 +999,29 @@ pub async fn list_youtube_playlist(
         title,
         entries,
         truncated,
+        thumbnail,
     })
+}
+
+/// Elige la miniatura más grande de un objeto JSON de yt-dlp.
+fn best_thumbnail(value: &serde_json::Value) -> Option<String> {
+    let list = value.get("thumbnails")?.as_array()?;
+
+    list.iter()
+        .filter_map(|item| {
+            let url = item.get("url")?.as_str()?;
+
+            if !url.starts_with("https://") {
+                return None;
+            }
+
+            let width = item.get("width").and_then(|v| v.as_u64()).unwrap_or(0);
+            let height = item.get("height").and_then(|v| v.as_u64()).unwrap_or(0);
+
+            Some((width * height, url.to_string()))
+        })
+        .max_by_key(|(area, _)| *area)
+        .map(|(_, url)| url)
 }
 
 /// Extrae el parámetro `list=` de una URL de YouTube.

@@ -13,7 +13,11 @@ const DEFAULT_SETTINGS: Settings = {
   autoDownload: true,
   downloadDirectory: '',
   autoPick: false,
-  autoPickGraceSeconds: 5
+  autoPickGraceSeconds: 5,
+  toastMode: 'dodge',
+  toastMaxVisible: 3,
+  closeBehavior: 'background',
+  closeWarning: true
 };
 
 const STORAGE_KEY = 'musex_settings';
@@ -141,6 +145,30 @@ export class SettingsService {
     });
   }
 
+  setToastMode(
+    toastMode: Settings['toastMode']
+  ): void {
+    this.updateSettings({ toastMode });
+  }
+
+  setToastMaxVisible(value: number): void {
+    const toastMaxVisible = Number.isFinite(value)
+      ? Math.max(1, Math.min(Math.round(value), 6))
+      : DEFAULT_SETTINGS.toastMaxVisible;
+
+    this.updateSettings({ toastMaxVisible });
+  }
+
+  setCloseBehavior(
+    closeBehavior: Settings['closeBehavior']
+  ): void {
+    this.updateSettings({ closeBehavior });
+  }
+
+  setCloseWarning(closeWarning: boolean): void {
+    this.updateSettings({ closeWarning });
+  }
+  
   /**
    * Restaura todos los valores predeterminados.
    */

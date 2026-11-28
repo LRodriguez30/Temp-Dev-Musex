@@ -1,0 +1,252 @@
+:host {
+  display: contents;
+}
+
+.picker-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(5, 6, 8, 0.72);
+  backdrop-filter: blur(4px);
+}
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  width: min(720px, 100%);
+  max-height: min(720px, calc(100vh - 48px));
+  border: 1px solid #292b30;
+  border-radius: 18px;
+  background: #111214;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+
+.picker-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 24px 14px;
+}
+
+.picker-heading {
+  min-width: 0;
+}
+
+.picker-heading h2 {
+  margin: 0;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.picker-heading p {
+  margin: 4px 0 0;
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker-summary {
+  flex: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--musex-accent) 12%, transparent);
+  color: var(--musex-accent);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.picker-summary strong {
+  font-weight: 800;
+}
+
+.picker-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 24px 12px;
+}
+
+.picker-search {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid #292b30;
+  border-radius: 999px;
+  outline: none;
+  background: #0d0e10;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+}
+
+.picker-search:focus {
+  border-color: var(--musex-accent);
+}
+
+.picker-link {
+  padding: 6px 10px;
+  border: none;
+  background: transparent;
+  color: var(--musex-accent);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.picker-link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.picker-link:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---------- Lista ---------- */
+
+.picker-list {
+  flex: 1;
+  min-height: 160px;
+  margin: 0;
+  padding: 4px 12px;
+  overflow-y: auto;
+  border-top: 1px solid #1d1f23;
+  border-bottom: 1px solid #1d1f23;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.picker-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+}
+
+.picker-row:hover {
+  background: #15171a;
+}
+
+.picker-row.is-selected {
+  color: #fff;
+}
+
+.picker-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid #3a3d42;
+  border-radius: 6px;
+  color: #0d0e10;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.picker-row.is-selected .picker-check {
+  border-color: var(--musex-accent);
+  background: var(--musex-accent);
+}
+
+.picker-check svg {
+  width: 13px;
+  height: 13px;
+}
+
+.picker-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker-time {
+  flex: none;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.picker-empty {
+  padding: 28px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 13px;
+  text-align: center;
+}
+
+.picker-note {
+  margin: 0;
+  padding: 10px 24px 0;
+  color: #ffb020;
+  font-size: 12px;
+}
+
+/* ---------- Pie ---------- */
+
+.picker-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 24px 20px;
+}
+
+.picker-hint {
+  flex: 1;
+  color: rgba(255, 255, 255, 0.38);
+  font-size: 11.5px;
+}
+
+.picker-button {
+  height: 38px;
+  padding: 0 20px;
+  border: 1px solid #292b30;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.8);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.picker-button:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #fff;
+}
+
+.picker-primary {
+  border-color: transparent;
+  background: var(--musex-accent);
+  color: #0d0e10;
+}
+
+.picker-primary:hover:not(:disabled) {
+  color: #0d0e10;
+  filter: brightness(1.08);
+}
+
+.picker-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

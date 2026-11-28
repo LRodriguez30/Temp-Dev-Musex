@@ -211,13 +211,23 @@ impl DownloadResult {
         // NORMALIZAR NOMBRE
         // -----------------------------------------------------
 
+        // Los nombres antiguos (con `--restrict-filenames`) no tienen
+        // espacios y usan "_" en su lugar. Los actuales conservan los
+        // espacios, y ahí un "_" es parte del título: no se toca.
         let normalized_name =
-            file_stem
-                .replace("_-_", " - ")
-                .replace('_', " ")
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ");
+            if file_stem.contains(char::is_whitespace) {
+                file_stem
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            } else {
+                file_stem
+                    .replace("_-_", " - ")
+                    .replace('_', " ")
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
 
 
         // -----------------------------------------------------

@@ -1,22 +1,21 @@
 import {
   Component,
-  inject
+  DestroyRef,
+  ElementRef,
+  computed,
+  inject,
+  signal,
+  viewChild
 } from '@angular/core';
 
 import {
   NotificationService
 } from '../../core/services/notification.service';
 
-/**
- * Contenedor global de notificaciones de Musex.
- *
- * Escucha las notificaciones emitidas por NotificationService
- * y las expone al template para su representación visual.
- *
- * La lógica de creación, duración y eliminación pertenece al
- * servicio; este componente se encarga únicamente de presentarlas
- * y gestionar la transición visual de salida.
- */
+import {
+  SettingsService
+} from '../../core/services/settings.service';
+
 @Component({
   selector: 'app-toast-container',
   standalone: true,
@@ -26,64 +25,94 @@ import {
 })
 export class ToastContainerComponent {
 
-  /**
-   * Servicio encargado de gestionar las notificaciones.
-   */
   private readonly notificationService =
     inject(NotificationService);
 
-  /**
-   * Lista reactiva de notificaciones actualmente visibles.
-   */
+  private readonly settingsService =
+    inject(SettingsService);
+
   readonly notifications =
     this.notificationService.items;
 
-  /**
-   * IDs de notificaciones que están ejecutando
-   * la animación de salida.
-   */
+  readonly pendingCount =
+    this.notificationService.pendingCount;
+
+  private readonly wrap =
+    viewChild<ElementRef<HTMLElement>>('wrap');
+
   private readonly leavingIds =
     new Set<string>();
 
+  /** El cursor está sobre la zona de las notificaciones. */
+  private readonly cursorNear = signal(false);
 
-  /**
-   * Comprueba si una notificación está saliendo.
-   */
+  /** Modo transparente fijo, o modo "esquivar" con el cursor cerca. */
+  readonly ghost = computed(() => {
+
+    const mode = this.settingsService.state().toastMode;
+
+    if (mode === 'transparent') {
+      return true;
+    }
+
+    return mode === 'dodge' && this.cursorNear();
+  });
+
+  readonly showClearAll = computed(() =>
+    this.notifications().length + this.pendingCount() > 1
+  );
+
+  constructor() {
+
+    const onMove = (event: MouseEvent): void => {
+
+      const element = this.wrap()?.nativeElement;
+
+      if (!element || this.notifications().length === 0) {
+        this.cursorNear.set(false);
+        return;
+      }
+
+      const margin = 24;
+      const rect = element.getBoundingClientRect();
+
+      this.cursorNear.set(
+        event.clientX >= rect.left - margin &&
+        event.clientX <= rect.right + margin &&
+        event.clientY >= rect.top - margin &&
+        event.clientY <= rect.bottom + margin
+      );
+    };
+
+    document.addEventListener('mousemove', onMove, { passive: true });
+
+    inject(DestroyRef).onDestroy(() =>
+      document.removeEventListener('mousemove', onMove)
+    );
+  }
+
   isLeaving(notificationId: string): boolean {
     return this.leavingIds.has(notificationId);
   }
 
-
-  /**
-   * Inicia la animación de salida y elimina la
-   * notificación después de que termine.
-   */
   dismiss(notificationId: string): void {
 
-    // Evita iniciar la animación más de una vez.
     if (this.leavingIds.has(notificationId)) {
       return;
     }
 
-    // Marcamos la notificación como saliendo.
     this.leavingIds.add(notificationId);
 
-
-    /*
-     * Debe coincidir con la duración de
-     * toast-leave en el CSS.
-     */
     setTimeout(() => {
 
-      this.notificationService.remove(
-        notificationId
-      );
-
-      this.leavingIds.delete(
-        notificationId
-      );
+      this.notificationService.remove(notificationId);
+      this.leavingIds.delete(notificationId);
 
     }, 220);
   }
 
+  clearAll(): void {
+    this.leavingIds.clear();
+    this.notificationService.clear();
+  }
 }

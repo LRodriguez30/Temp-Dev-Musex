@@ -12,6 +12,9 @@ import { StatsComponent } from './pages/stats/stats.component';
 import { SenseComponent } from './pages/sense/sense.component';
 import { EqualizerComponent } from './pages/equalizer/equalizer.component';
 import { PlaylistsComponent } from './pages/playlists/playlists.component';
+import { CategoriesComponent } from './pages/categories/categories.component';
+import { ArchiveComponent } from './pages/archive/archive.component';
+import { CategoryDetailComponent } from './pages/category-detail/category-detail.component';
 import { ConnectComponent } from './components/connect/connect.component';
 import { LibraryMobileComponent } from './pages/library-mobile/library-mobile.component';
 import { FavoritesMobileComponent } from './pages/favorites-mobile/favorites-mobile.component';
@@ -64,6 +67,24 @@ export const routes: Routes = [
         path: 'playlists',
         component: PlaylistsComponent,
         title: 'Playlists | Musex'
+      },
+
+      {
+        path: 'categories',
+        component: CategoriesComponent,
+        title: 'Categorías | Musex'
+      },
+
+      {
+        path: 'archivero',
+        component: ArchiveComponent,
+        title: 'Archivero | Musex'
+      },
+
+      {
+        path: 'categories/:kind/:slug',
+        component: CategoryDetailComponent,
+        title: 'Categoría | Musex'
       },
 
 

@@ -1,0 +1,156 @@
+<div
+  class="picker-backdrop"
+  (click)="cancel()"
+  role="presentation"
+>
+
+  <section
+    class="picker"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="picker-title"
+    (click)="$event.stopPropagation()"
+  >
+
+    <!-- =====================================================
+         CABECERA
+    ====================================================== -->
+
+    <header class="picker-header">
+
+      <div class="picker-heading">
+
+        <h2 id="picker-title">Elige qué descargar</h2>
+
+        <p>{{ data().title }}</p>
+
+      </div>
+
+      <span class="picker-summary">
+        <strong>{{ count() }}</strong>
+        de {{ data().entries.length }}
+        @if (totalSeconds() > 0) {
+          · {{ formatTotal(totalSeconds()) }}
+        }
+      </span>
+
+    </header>
+
+    <!-- =====================================================
+         HERRAMIENTAS
+    ====================================================== -->
+
+    <div class="picker-tools">
+
+      <input
+        type="search"
+        class="picker-search"
+        placeholder="Filtrar por título..."
+        aria-label="Filtrar canciones"
+        [value]="query()"
+        (input)="setQuery($event)"
+      />
+
+      <button
+        type="button"
+        class="picker-link"
+        [disabled]="allVisibleSelected()"
+        (click)="selectVisible()"
+      >
+        Todas
+      </button>
+
+      <button type="button" class="picker-link" (click)="clearVisible()">
+        Ninguna
+      </button>
+
+      <button type="button" class="picker-link" (click)="invertVisible()">
+        Invertir
+      </button>
+
+    </div>
+
+    <!-- =====================================================
+         LISTA
+    ====================================================== -->
+
+    <ul class="picker-list" role="listbox" aria-multiselectable="true">
+
+      @for (entry of visible(); track entry.id; let index = $index) {
+
+        <li>
+
+          <button
+            type="button"
+            class="picker-row"
+            role="option"
+            [class.is-selected]="selection().has(entry.id)"
+            [attr.aria-selected]="selection().has(entry.id)"
+            (click)="toggle(entry, index, $event)"
+          >
+
+            <span class="picker-check" aria-hidden="true">
+              @if (selection().has(entry.id)) {
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="m5 12 5 5L20 7" />
+                </svg>
+              }
+            </span>
+
+            <span class="picker-title">{{ entry.title }}</span>
+
+            <span class="picker-time">{{ formatTime(entry.duration) }}</span>
+
+          </button>
+
+        </li>
+
+      } @empty {
+
+        <li class="picker-empty">No hay canciones con ese título.</li>
+      }
+
+    </ul>
+
+    @if (data().truncated) {
+      <p class="picker-note">
+        La lista es muy larga: solo se muestran los primeros 300 videos.
+      </p>
+    }
+
+    <!-- =====================================================
+         ACCIONES
+    ====================================================== -->
+
+    <footer class="picker-footer">
+
+      <span class="picker-hint">
+        Mays + clic selecciona un rango. Se descargarán una por una.
+      </span>
+
+      <button type="button" class="picker-button" (click)="cancel()">
+        Cancelar
+      </button>
+
+      <button
+        type="button"
+        class="picker-button picker-primary"
+        [disabled]="count() === 0"
+        (click)="confirm()"
+      >
+        Descargar {{ count() }}
+        {{ count() === 1 ? 'canción' : 'canciones' }}
+      </button>
+
+    </footer>
+
+  </section>
+
+</div>

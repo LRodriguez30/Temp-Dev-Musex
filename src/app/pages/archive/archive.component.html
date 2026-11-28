@@ -1,0 +1,508 @@
+<section class="arc arc-page" tabindex="0" (keydown)="onKey($event)">
+
+  @if (!service.available) {
+
+    <div class="arc-unavailable">
+      <strong>El Archivero es solo para escritorio</strong>
+      <span>Gestiona las carpetas de música desde Musex en tu computadora.</span>
+    </div>
+
+  } @else {
+
+    <!-- =====================================================
+         CABECERA
+    ====================================================== -->
+
+    <header class="arc-header">
+
+      <div>
+        <h1>Archivero</h1>
+        <p>Organiza tu música entre carpetas.</p>
+      </div>
+
+      <div class="arc-roots" role="tablist" aria-label="Carpeta raíz">
+
+        @for (item of roots(); track item.id) {
+
+          <button
+            type="button"
+            role="tab"
+            [class.is-active]="root() === item.id"
+            [attr.aria-selected]="root() === item.id"
+            [attr.title]="item.path"
+            (click)="switchRoot(item.id)"
+          >
+            {{ item.name }}
+          </button>
+        }
+
+      </div>
+
+    </header>
+
+    <div class="arc-layout">
+
+      <!-- ===================================================
+           ÁRBOL DE CARPETAS
+      ==================================================== -->
+
+      <aside class="arc-tree" aria-label="Carpetas">
+
+        @for (row of treeRows(); track row.key) {
+
+          <div
+            class="tree-row"
+            role="treeitem"
+            tabindex="0"
+            [class.is-current]="row.relative === relative()"
+            [class.is-drop]="dropTarget() === row.key"
+            [style.padding-left.px]="8 + row.depth * 16"
+            [attr.aria-expanded]="row.expandable ? row.open : null"
+            (click)="open(row.relative)"
+            (keydown.enter)="open(row.relative)"
+            (dragover)="onDragOver(root(), row.relative, $event)"
+            (dragleave)="onDragLeave(root(), row.relative)"
+            (drop)="onDrop(root(), row.relative, $event)"
+          >
+
+            <button
+              type="button"
+              class="tree-toggle"
+              [class.is-hidden]="!row.expandable"
+              [attr.aria-label]="row.open ? 'Contraer' : 'Expandir'"
+              (click)="toggleBranch(row, $event)"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                [class.is-open]="row.open"
+                aria-hidden="true"
+              >
+                <path d="m9 6 6 6-6 6" />
+              </svg>
+            </button>
+
+            <svg
+              class="tree-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+            </svg>
+
+            <span class="tree-name">{{ row.name }}</span>
+
+          </div>
+        }
+
+      </aside>
+
+      <!-- ===================================================
+           CONTENIDO
+      ==================================================== -->
+
+      <div class="arc-main">
+
+        <!-- Ruta -->
+
+        <nav class="arc-crumbs" aria-label="Ruta">
+
+          <button
+            type="button"
+            class="crumb-up"
+            aria-label="Subir una carpeta"
+            title="Subir (Retroceso)"
+            [disabled]="listing()?.parent === null"
+            (click)="goUp()"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m18 15-6-6-6 6" />
+            </svg>
+          </button>
+
+          @for (crumb of crumbs(); track crumb.relative; let last = $last) {
+
+            <button
+              type="button"
+              class="crumb"
+              [class.is-last]="last"
+              [class.is-drop]="isDropTarget(root(), crumb.relative)"
+              (click)="open(crumb.relative)"
+              (dragover)="onDragOver(root(), crumb.relative, $event)"
+              (dragleave)="onDragLeave(root(), crumb.relative)"
+              (drop)="onDrop(root(), crumb.relative, $event)"
+            >
+              {{ crumb.name }}
+            </button>
+
+            @if (!last) {
+              <span class="crumb-sep" aria-hidden="true">/</span>
+            }
+          }
+
+        </nav>
+
+        <!-- Herramientas -->
+
+        <div class="arc-toolbar">
+
+          <button
+            type="button"
+            class="arc-btn"
+            [disabled]="busy()"
+            (click)="newFolder()"
+          >
+            Nueva carpeta
+          </button>
+
+          <button
+            type="button"
+            class="arc-btn"
+            title="Renombrar (F2)"
+            [disabled]="selectedRows().length !== 1 || busy()"
+            (click)="startRename()"
+          >
+            Renombrar
+          </button>
+
+          <button
+            type="button"
+            class="arc-btn"
+            title="Cortar (Ctrl+X)"
+            [disabled]="selectedRows().length === 0 || busy()"
+            (click)="cut()"
+          >
+            Cortar
+          </button>
+
+          <button
+            type="button"
+            class="arc-btn"
+            title="Pegar aquí (Ctrl+V)"
+            [disabled]="!clipboard() || busy()"
+            (click)="paste()"
+          >
+            Pegar aquí
+            @if (clipboard(); as pending) {
+              <span class="arc-badge">{{ pending.length }}</span>
+            }
+          </button>
+
+          <button
+            type="button"
+            class="arc-btn is-danger"
+            title="Eliminar (Supr)"
+            [disabled]="selectedRows().length === 0 || busy()"
+            (click)="remove()"
+          >
+            Eliminar
+          </button>
+
+          <span class="arc-spacer"></span>
+
+          <input
+            type="search"
+            class="arc-filter"
+            placeholder="Filtrar en esta carpeta..."
+            aria-label="Filtrar en esta carpeta"
+            [value]="filter()"
+            (input)="setFilter($event)"
+          />
+
+          <button
+            type="button"
+            class="arc-icon"
+            aria-label="Actualizar"
+            title="Actualizar"
+            [disabled]="loading()"
+            (click)="refresh()"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+              <path d="M21 3v5h-5" />
+            </svg>
+          </button>
+
+        </div>
+
+        @if (loading() || busy()) {
+          <div class="arc-progress" role="status" aria-label="Trabajando"><span></span></div>
+        }
+
+        @if (error(); as message) {
+          <div class="arc-error" role="alert">{{ message }}</div>
+        }
+
+        <!-- Tabla -->
+
+        <div
+          class="arc-table"
+          role="grid"
+          [class.is-drop]="isDropTarget(root(), relative())"
+          (dragover)="onDragOver(root(), relative(), $event)"
+          (dragleave)="onDragLeave(root(), relative())"
+          (drop)="onDrop(root(), relative(), $event)"
+        >
+
+          <div class="arc-head" role="row">
+
+            <span class="col-check">
+              <input
+                type="checkbox"
+                aria-label="Seleccionar todo"
+                [checked]="allSelected()"
+                (change)="toggleAll()"
+              />
+            </span>
+
+            <button type="button" class="col-name" (click)="sortBy('name')">
+              Nombre
+              @if (sortKey() === 'name') {
+                <i>{{ sortDesc() ? '↓' : '↑' }}</i>
+              }
+            </button>
+
+            <button type="button" class="col-size" (click)="sortBy('size')">
+              Tamaño
+              @if (sortKey() === 'size') {
+                <i>{{ sortDesc() ? '↓' : '↑' }}</i>
+              }
+            </button>
+
+            <button type="button" class="col-date" (click)="sortBy('modified')">
+              Modificado
+              @if (sortKey() === 'modified') {
+                <i>{{ sortDesc() ? '↓' : '↑' }}</i>
+              }
+            </button>
+
+          </div>
+
+          <!-- Fila para crear una carpeta -->
+
+          @if (editing(); as edit) {
+
+            @if (edit.mode === 'new') {
+
+              <div class="arc-row is-editing" role="row">
+
+                <span class="col-check"></span>
+
+                <span class="col-name">
+                  <svg
+                    class="row-icon is-folder"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+                  </svg>
+
+                  <input
+                    #newName
+                    class="arc-edit"
+                    type="text"
+                    aria-label="Nombre de la carpeta"
+                    [value]="edit.value"
+                    (input)="setEditValue($event)"
+                    (keydown.enter)="commitEdit()"
+                    (keydown.escape)="cancelEdit()"
+                    (focus)="newName.select()"
+                    autofocus
+                  />
+                </span>
+
+              </div>
+            }
+          }
+
+          @for (row of rows(); track row.relative) {
+
+            <div
+              class="arc-row"
+              role="row"
+              draggable="true"
+              [class.is-selected]="selected().has(row.relative)"
+              [class.is-drop]="row.kind === 'folder' && isDropTarget(root(), row.relative)"
+              (click)="onRowClick(row, $event)"
+              (dblclick)="activate(row)"
+              (dragstart)="onDragStart(row, $event)"
+              (dragend)="onDragEnd()"
+              (dragover)="onRowDragOver(row, $event)"
+              (dragleave)="onRowDragLeave(row)"
+              (drop)="onRowDrop(row, $event)"
+            >
+
+              <span class="col-check">
+                <input
+                  type="checkbox"
+                  [attr.aria-label]="'Seleccionar ' + row.name"
+                  [checked]="selected().has(row.relative)"
+                  (change)="toggle(row)"
+                  (click)="$event.stopPropagation()"
+                />
+              </span>
+
+              <span class="col-name">
+
+                @if (row.kind === 'folder') {
+
+                  <svg
+                    class="row-icon is-folder"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+                  </svg>
+
+                } @else if (trackOf(row)?.image?.trim() && !trackOf(row)?.image?.endsWith('default-cover.jpg')) {
+                  <img class="row-cover" [src]="trackOf(row)?.image" alt="" loading="lazy" />
+
+                } @else {
+
+                  <svg
+                    class="row-icon"
+                    [class.is-audio]="row.file?.kind === 'audio'"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    @if (row.file?.kind === 'audio') {
+                      <path d="M9 18V5l12-2v13" />
+                      <circle cx="6" cy="18" r="3" />
+                      <circle cx="18" cy="16" r="3" />
+                    } @else {
+                      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z" />
+                      <path d="M14 3v6h6" />
+                    }
+                  </svg>
+                }
+
+                @if (isRenaming(row)) {
+
+                  <input
+                    #renameInput
+                    class="arc-edit"
+                    type="text"
+                    aria-label="Nuevo nombre"
+                    [value]="editing()?.value"
+                    (click)="$event.stopPropagation()"
+                    (input)="setEditValue($event)"
+                    (keydown.enter)="commitEdit()"
+                    (keydown.escape)="cancelEdit()"
+                    (blur)="cancelEdit()"
+                    (focus)="renameInput.select()"
+                    autofocus
+                  />
+
+                } @else {
+
+                  <span class="row-text">
+
+                    @if (trackOf(row); as track) {
+
+                      <strong>{{ track.title }}</strong>
+                      <small>{{ track.artist }} · {{ row.name }}</small>
+
+                    } @else {
+
+                      <strong>{{ row.name }}</strong>
+
+                      @if (row.folder; as folder) {
+                        <small>{{ countLabel(folder) }}</small>
+                      }
+                    }
+
+                  </span>
+                }
+
+              </span>
+
+              <span class="col-size">
+                {{ row.kind === 'folder' ? '' : formatBytes(row.size) }}
+              </span>
+
+              <span class="col-date">
+                {{ row.kind === 'folder' ? '' : formatDate(row.modified) }}
+              </span>
+
+            </div>
+
+          } @empty {
+
+            @if (!loading() && !editing()) {
+
+              <div class="arc-empty">
+                <strong>Esta carpeta está vacía</strong>
+                <span>Arrastra aquí elementos desde otra carpeta.</span>
+              </div>
+            }
+          }
+
+        </div>
+
+        <!-- Estado -->
+
+        <footer class="arc-status">
+
+          <span>
+            {{ rows().length }} elementos
+            @if (selectedRows().length > 0) {
+              · {{ selectedRows().length }} seleccionados
+              @if (selectedBytes() > 0) {
+                ({{ formatBytes(selectedBytes()) }})
+              }
+            }
+          </span>
+
+          <span class="arc-keys">
+            Doble clic abre o reproduce · Arrastra a una carpeta para mover ·
+            <kbd>F2</kbd> renombrar · <kbd>Supr</kbd> eliminar
+          </span>
+
+        </footer>
+
+      </div>
+
+    </div>
+  }
+
+</section>

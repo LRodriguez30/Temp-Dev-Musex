@@ -100,6 +100,14 @@ export class MusicTableComponent {
   @Output() 
   addSelectedToPlaylist = new EventEmitter<Track[]>(); 
 
+  /** Muestra el botón para analizar las canciones seleccionadas con Sense. */
+  @Input()
+  showDetect = false;
+
+  /** Canciones seleccionadas que se quieren analizar con Sense. */
+  @Output()
+  detectSelected = new EventEmitter<Track[]>();
+
 
   /**
    * Muestra las acciones de "quitar de la playlist"
@@ -592,6 +600,7 @@ export class MusicTableComponent {
   addSelectionToPlaylistMobile(): void {
     this.addSelectedTracksToPlaylist();
   }
+
   /** 
    * Emite las canciones seleccionadas para agregarlas 
    * a una playlist. 
@@ -609,7 +618,20 @@ export class MusicTableComponent {
     this.addSelectedToPlaylist.emit( 
       selectedTracks 
     ); 
-  } 
+  }
+
+  detectSelectedTracks(): void {
+
+    const selectedTracks = this.tracks.filter(track =>
+      this.selectedTrackIds.has(track.id)
+    );
+
+    if (selectedTracks.length === 0) {
+      return;
+    }
+
+    this.detectSelected.emit(selectedTracks);
+  }
  
  
   /**

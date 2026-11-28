@@ -1,5 +1,7 @@
 <div
+  #wrap
   class="
+    toast-wrap
     pointer-events-none
     fixed
     bottom-[108px]
@@ -13,6 +15,7 @@
     sm:right-6
     sm:max-w-[420px]
   "
+  [class.toast-ghost]="ghost()"
   aria-live="polite"
   aria-atomic="true"
 >
@@ -242,6 +245,34 @@
       ></div>
 
     </article>
+
+  }
+
+  @if (showClearAll()) {
+
+    <div
+      class="flex items-center justify-end gap-3 transition-opacity"
+      [class.pointer-events-auto]="!ghost()"
+      [class.pointer-events-none]="ghost()"
+      [class.opacity-0]="ghost()"
+    >
+
+      @if (pendingCount() > 0) {
+        <span class="text-[11px] text-zinc-500">
+          +{{ pendingCount() }} en espera
+        </span>
+      }
+
+      <button
+        type="button"
+        class="rounded-lg border border-[#292b2f] bg-[#151719] px-3 py-1.5 text-xs text-zinc-400 transition-colors hover:text-white"
+        [tabindex]="ghost() ? -1 : 0"
+        (click)="clearAll()"
+      >
+        Quitar todas
+      </button>
+
+    </div>
 
   }
 </div>

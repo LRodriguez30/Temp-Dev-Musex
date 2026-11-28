@@ -152,3 +152,130 @@ pub fn save_cover(
 
     Ok(cover_path.to_string_lossy().to_string())
 }
+
+// =============================================================
+// CAPAS DE PORTADA (URL / FÍSICO / METADATOS)
+// =============================================================
+
+const COVER_EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
+
+#[derive(serde::Serialize)]
+pub struct CoverLayers {
+    pub physical: bool,
+    pub metadata: bool,
+}
+
+fn valid_track_id(track_id: &str) -> Result<(), String> {
+    if track_id.trim().is_empty()
+        || track_id.contains('/')
+        || track_id.contains('\\')
+        || track_id.contains("..")
+    {
+        return Err("ID de canción no válido.".to_string());
+    }
+
+    Ok(())
+}
+
+fn embedded_picture_count(path: &Path) -> Result<usize, String> {
+    use lofty::file::TaggedFileExt;
+    use lofty::probe::Probe;
+
+    let tagged_file = Probe::open(path)
+        .map_err(|error| error.to_string())?
+        .guess_file_type()
+        .map_err(|error| error.to_string())?
+        .read()
+        .map_err(|error| error.to_string())?;
+
+    Ok(tagged_file
+        .tags()
+        .iter()
+        .map(|tag| tag.pictures().len())
+        .sum())
+}
+
+/// Indica qué portadas existen realmente para una canción.
+#[tauri::command]
+pub fn get_cover_layers(
+    storage: tauri::State<'_, Storage>,
+    track_id: String,
+    file_path: String,
+) -> Result<CoverLayers, String> {
+    valid_track_id(&track_id)?;
+
+    let physical = COVER_EXTENSIONS.iter().any(|extension| {
+        storage
+            .cover_file(format!("{track_id}.{extension}"))
+            .is_file()
+    });
+
+    let metadata = embedded_picture_count(Path::new(&file_path))
+        .map(|count| count > 0)
+        .unwrap_or(false);
+
+    Ok(CoverLayers { physical, metadata })
+}
+
+/// Borra el archivo de portada guardado en `covers/`.
+#[tauri::command]
+pub fn remove_physical_cover(
+    storage: tauri::State<'_, Storage>,
+    track_id: String,
+) -> Result<(), String> {
+    valid_track_id(&track_id)?;
+
+    for extension in COVER_EXTENSIONS {
+        let path = storage.cover_file(format!("{track_id}.{extension}"));
+
+        if path.is_file() {
+            std::fs::remove_file(&path).map_err(|error| {
+                format!("No se pudo borrar la portada: {error}")
+            })?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Quita la imagen incrustada en las etiquetas del archivo de audio.
+#[tauri::command]
+pub fn remove_metadata_cover(file_path: String) -> Result<(), String> {
+    use lofty::config::WriteOptions;
+    use lofty::file::{AudioFile, TaggedFileExt};
+    use lofty::probe::Probe;
+
+    let path = Path::new(&file_path);
+
+    let mut tagged_file = Probe::open(path)
+        .map_err(|error| error.to_string())?
+        .guess_file_type()
+        .map_err(|error| error.to_string())?
+        .read()
+        .map_err(|error| error.to_string())?;
+
+    let tag_types: Vec<_> = tagged_file
+        .tags()
+        .iter()
+        .map(|tag| tag.tag_type())
+        .collect();
+
+    let mut removed = false;
+
+    for tag_type in tag_types {
+        if let Some(tag) = tagged_file.tag_mut(tag_type) {
+            while !tag.pictures().is_empty() {
+                tag.remove_picture(0);
+                removed = true;
+            }
+        }
+    }
+
+    if removed {
+        tagged_file
+            .save_to_path(path, WriteOptions::default())
+            .map_err(|error| error.to_string())?;
+    }
+
+    Ok(())
+}

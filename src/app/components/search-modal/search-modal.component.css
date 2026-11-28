@@ -564,3 +564,127 @@
     max-width: calc(100vw - 10px);
   }
 }
+
+
+/* =============================================================
+   FILTROS POR TIPO
+============================================================= */
+
+.search-chips {
+  display: flex;
+  gap: 6px;
+
+  padding: 10px 14px 0;
+
+  overflow-x: auto;
+
+  scrollbar-width: none;
+}
+
+.search-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.search-chip {
+  height: 28px;
+
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  flex-shrink: 0;
+
+  padding: 0 12px;
+
+  color: var(--topbar-text-muted);
+
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+
+  background: transparent;
+
+  border: 1px solid #292c30;
+  border-radius: 999px;
+
+  cursor: pointer;
+
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.search-chip:hover {
+  color: var(--topbar-text);
+
+  border-color: #3a3d42;
+}
+
+.search-chip.is-active {
+  color: var(--musex-accent);
+
+  background: var(--musex-accent-soft);
+
+  border-color: rgba(156, 255, 0, 0.28);
+}
+
+.search-chip span {
+  min-width: 16px;
+
+  padding: 1px 5px;
+
+  color: inherit;
+
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+
+  background: rgba(255, 255, 255, 0.07);
+
+  border-radius: 999px;
+}
+
+
+/* =============================================================
+   ETIQUETAS DE GRUPO
+============================================================= */
+
+.search-group-label {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+
+  padding: 10px 3px 5px;
+
+  color: var(--topbar-text-muted);
+
+  font-size: 10px;
+  font-weight: 700;
+
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+
+  background: #111214;
+}
+
+
+/* =============================================================
+   MINIATURAS
+============================================================= */
+
+.search-result-thumb {
+  width: 32px;
+  height: 32px;
+
+  flex-shrink: 0;
+
+  object-fit: cover;
+
+  background: #1a1c1f;
+
+  border-radius: 7px;
+}
+
+.search-result-thumb.is-round {
+  border-radius: 50%;
+}

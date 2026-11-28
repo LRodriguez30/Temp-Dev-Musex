@@ -198,8 +198,8 @@
     <button
       type="button"
       class="download-action icon-btn flex h-9 w-9 items-center justify-center rounded-full text-zinc-500 transition-ui"
-      aria-label="Cancelar descarga"
-      title="Cancelar descarga"
+      [attr.aria-label]="cancelLabel"
+      [title]="cancelLabel"
       (click)="cancelDownload()"
     >
 

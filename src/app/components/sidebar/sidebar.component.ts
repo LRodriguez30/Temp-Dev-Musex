@@ -29,6 +29,8 @@ import { MobileMenuService } from '../../core/services/mobile-menu.service';
 import { IS_ANDROID } from '@tauri-apps/api/core';
 import { ModalService } from '../../core/services/modal.service';
 
+type SidebarSection = 'activity' | 'tools' | 'collections';
+
 /**
  * Barra lateral principal de Musex.
  *
@@ -65,6 +67,19 @@ export class SidebarComponent implements OnInit {
 
   openSettings(): void {
     this.modalService.openSettings();
+  }
+
+  sidebarSections = signal({
+    activity: true,
+    tools: true,
+    collections: true
+  });
+
+  toggleSidebarSection(section: SidebarSection): void {
+    this.sidebarSections.update(current => ({
+      ...current,
+      [section]: !current[section]
+    }));
   }
 
   readonly storageSize = signal<number>(0);

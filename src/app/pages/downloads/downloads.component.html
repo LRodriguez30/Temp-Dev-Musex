@@ -593,7 +593,7 @@
                     <button
                       type="button"
                       class="download-error-remove"
-                      (click)="removeDownload(download)"
+                      (click)="$event.stopPropagation(); removeDownload(download)"
                     >
 
                       <svg
@@ -774,3 +774,16 @@
   </div>
 
 </section>
+
+<!-- =====================================================
+     SELECTOR DE CANCIONES DE UNA LISTA
+====================================================== -->
+
+@if (pickerData(); as picker) {
+
+  <app-playlist-picker
+    [data]="picker"
+    (confirmed)="onPickerConfirm($event)"
+    (cancelled)="onPickerCancel()"
+  />
+}

@@ -239,6 +239,25 @@ export class SenseService {
   // LOAD
   // ===========================================================
 
+  constructor() {
+    void this.loadAtStartup();
+  }
+
+  /** Carga la configuración al crear el servicio, con reintentos si Rust aún no está listo. */
+  private async loadAtStartup(): Promise<void> {
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+
+      await this.ensureLoaded();
+
+      if (this.loaded) {
+        return;
+      }
+
+      await new Promise(resolve => setTimeout(resolve, 800));
+    }
+  }
+
   /**
    * Carga la configuración desde Rust si aún no se ha cargado.
    *

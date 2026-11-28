@@ -51,4 +51,19 @@ export interface Settings {
    * Durante ese tiempo se puede cancelar o adelantar.
    */
   autoPickGraceSeconds: number;
+
+  /** Comportamiento de las notificaciones sobre la interfaz. */
+  toastMode: 'normal' | 'transparent' | 'dodge';
+
+  /** Máximo de notificaciones visibles a la vez; el resto espera en cola. */
+  toastMaxVisible: number;
+
+  /**
+   * 'background': cerrar la ventana con música sonando deja Musex
+   * en segundo plano. 'quit': cerrar la ventana cierra Musex siempre.
+   */
+  closeBehavior: 'background' | 'quit';
+
+  /** Pide confirmación antes de cerrar Musex del todo. */
+  closeWarning: boolean;
 }

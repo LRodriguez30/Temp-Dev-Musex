@@ -136,7 +136,7 @@ export class PlayerService implements OnDestroy {
         playing: false,
         currentTrackId: null,
         currentTime: 0,
-        volume: 52,
+        volume: 100,
         muted: false,
         shuffle: false,
         repeat: 'off',
@@ -263,7 +263,7 @@ export class PlayerService implements OnDestroy {
 
     private autoPickTimer: ReturnType<typeof setTimeout> | null = null;
 
-    private previousVolume = 50;
+    private previousVolume = 100;
 
     /**
      * Orden de reproducción utilizado cuando shuffle está activo.

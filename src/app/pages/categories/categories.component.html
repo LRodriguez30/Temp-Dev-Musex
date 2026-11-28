@@ -1,0 +1,670 @@
+
+<section class="categories-page">
+
+  <!-- CABECERA -->
+
+  <header class="categories-header">
+
+    <div class="categories-heading">
+      <span class="categories-eyebrow">TU BIBLIOTECA</span>
+
+      <h1>Categorías</h1>
+
+      <p>
+        Explora y organiza los artistas y álbumes de tu colección.
+      </p>
+    </div>
+
+    @if (canUseDesktopTools) {
+      <div class="categories-actions">
+
+        <button
+          type="button"
+          class="cat-button cat-button-secondary"
+          [disabled]="service.imageJob().running"
+          (click)="findImages()"
+        >
+          Buscar imágenes de {{ tab() === 'artist' ? 'artistas' : 'álbumes' }}
+        </button>
+
+        <div class="cat-sense-action">
+
+        <button
+          type="button"
+          class="cat-button cat-button-accent"
+          [class.is-unavailable]="!senseReady()"
+          [disabled]="!senseReady() || service.detecting()"
+          (click)="detect('pending')"
+        >
+
+          @if (service.detecting()) {
+            <span class="cat-spinner"></span>
+            Analizando...
+          } @else {
+            Detectar con Sense
+          }
+
+          @if (senseReady() && service.pendingDetectionCount() > 0) {
+            <span class="cat-badge">
+              {{ service.pendingDetectionCount() }}
+            </span>
+          }
+
+        </button>
+
+        @if (!senseReady()) {
+          <div class="cat-sense-status">
+
+            <span class="cat-sense-status-icon">!</span>
+
+            <div>
+              <strong>Sense no está disponible</strong>
+
+              <p>
+                Para utilizar esta herramienta necesitas activar Sense,
+                guardar tu API Key y habilitar el análisis de biblioteca.
+                Si crees que se trata de un error
+                <a class="cat-reload-link" (click)="reloadCategories()">
+                  recarga esta sección.
+                </a>
+              </p>
+            </div>
+
+          </div>
+        }
+
+      </div>
+
+      </div>
+    }
+
+  </header>
+
+  <!-- ESTADO DE PROCESOS -->
+
+  @if (service.detecting() || service.imageJob().running) {
+    <div class="cat-jobs">
+
+      @if (service.detecting()) {
+        <div class="cat-job" role="status">
+
+          <div class="cat-job-heading">
+            <div class="cat-job-info">
+              <span class="cat-job-indicator"></span>
+
+              <div>
+                <strong>Análisis de Sense</strong>
+                <span>
+                  {{ service.detectProgress().done }} de
+                  {{ service.detectProgress().total }} canciones analizadas
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              class="cat-link"
+              (click)="service.cancelDetection()"
+            >
+              Cancelar
+            </button>
+          </div>
+
+          <div class="cat-progress-track">
+            <span [style.width.%]="detectPercent()"></span>
+          </div>
+
+        </div>
+      }
+
+      @if (service.imageJob().running) {
+        <div class="cat-job" role="status">
+
+          <div class="cat-job-heading">
+            <div class="cat-job-info">
+              <span class="cat-job-indicator"></span>
+
+              <div>
+                <strong>Búsqueda de imágenes</strong>
+                <span>
+                  {{ service.imageJob().done }} de
+                  {{ service.imageJob().total }}
+                  · {{ service.imageJob().found }} encontradas
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              class="cat-link"
+              (click)="service.cancelImageSearch()"
+            >
+              Cancelar
+            </button>
+          </div>
+
+          <div class="cat-progress-track">
+            <span [style.width.%]="imagePercent()"></span>
+          </div>
+
+        </div>
+      }
+
+    </div>
+  }
+
+  <!-- PROPUESTAS DE SENSE -->
+
+  @if (service.proposals().length > 0) {
+    <section class="cat-review" aria-label="Cambios propuestos por Sense">
+
+      <header class="cat-review-header">
+
+        <div class="cat-review-heading">
+          <span class="cat-review-tag">SENSE</span>
+          <h2>Cambios propuestos</h2>
+          <p>
+            Revisa las modificaciones detectadas antes de aplicarlas
+            a tu biblioteca.
+          </p>
+        </div>
+
+        <div class="cat-review-actions">
+
+          <label class="cat-check">
+            <input
+              type="checkbox"
+              [checked]="includeTitles()"
+              (change)="includeTitles.set(!includeTitles())"
+            />
+            <span>Incluir títulos</span>
+          </label>
+
+          <div class="cat-review-bulk">
+            <button
+              type="button"
+              class="cat-link"
+              (click)="service.setAllProposals(true)"
+            >
+              Marcar todo
+            </button>
+
+            <button
+              type="button"
+              class="cat-link"
+              (click)="service.setAllProposals(false)"
+            >
+              Desmarcar
+            </button>
+          </div>
+
+        </div>
+
+      </header>
+
+      <ul class="cat-review-list">
+
+        @for (item of service.proposals(); track item.trackId) {
+          <li [class.is-off]="!item.selected">
+
+            <input
+              type="checkbox"
+              [checked]="item.selected"
+              [attr.aria-label]="'Aplicar cambio a ' + item.current.title"
+              (change)="service.toggleProposal(item.trackId)"
+            />
+
+            <div class="cat-change">
+
+              <strong>
+                @if (includeTitles() && item.next.title !== item.current.title) {
+                  <s>{{ item.current.title }}</s>
+                  <span class="cat-change-new">{{ item.next.title }}</span>
+                } @else {
+                  {{ item.current.title }}
+                }
+              </strong>
+
+              <span class="cat-change-details">
+                <b>Artista</b>
+
+                @if (item.next.artist !== item.current.artist) {
+                  <s>{{ item.current.artist || '—' }}</s>
+                  <span>{{ item.next.artist }}</span>
+                } @else {
+                  {{ item.current.artist || '—' }}
+                }
+
+                <span class="cat-change-separator">·</span>
+
+                <b>Álbum</b>
+
+                @if (item.next.album !== item.current.album) {
+                  <s>{{ item.current.album || '—' }}</s>
+                  <span>{{ item.next.album }}</span>
+                } @else {
+                  {{ item.current.album || '—' }}
+                }
+              </span>
+
+            </div>
+
+            <span
+              class="cat-confidence"
+              [class.is-low]="item.confidence < 0.6"
+            >
+              {{ confidenceLabel(item.confidence) }}
+            </span>
+
+          </li>
+        }
+
+      </ul>
+
+      <footer class="cat-review-footer">
+
+        <span class="cat-review-selection">
+          {{ selectedProposals() }} seleccionados
+        </span>
+
+        <div class="cat-review-footer-actions">
+
+          <button
+            type="button"
+            class="cat-button cat-button-secondary"
+            (click)="service.discardProposals()"
+          >
+            Descartar
+          </button>
+
+          <button
+            type="button"
+            class="cat-button cat-button-accent"
+            [disabled]="selectedProposals() === 0"
+            (click)="apply()"
+          >
+            Aplicar {{ selectedProposals() }} cambios
+          </button>
+
+        </div>
+
+      </footer>
+
+    </section>
+  }
+
+  <!-- BIBLIOTECA Y HERRAMIENTAS -->
+
+  <section class="categories-library">
+
+    <div class="categories-toolbar">
+
+      <div class="cat-tabs" role="tablist" aria-label="Tipo de categoría">
+
+        <!-- ÁLBUMES -->
+        <button
+          type="button"
+          role="tab"
+          [class.is-active]="tab() === 'album'"
+          [attr.aria-selected]="tab() === 'album'"
+          (click)="tab.set('album')"
+        >
+          <span class="cat-tab-art cat-tab-albums" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none">
+              <!-- Carpeta trasera -->
+              <path
+                class="folder-back"
+                d="M7 15.5C7 13.6 8.5 12 10.4 12H20l4 4h13.6c1.9 0 3.4 1.5 3.4 3.4v17.2c0 1.9-1.5 3.4-3.4 3.4H10.4C8.5 40 7 38.5 7 36.6V15.5Z"
+              />
+
+              <!-- Álbumes dentro de la carpeta -->
+              <g class="folder-albums">
+                <rect
+                  class="album-back"
+                  x="13" y="10" width="19" height="25" rx="2"
+                  transform="rotate(-9 13 10)"
+                />
+                <rect
+                  class="album-front"
+                  x="18" y="7" width="19" height="25" rx="2"
+                  transform="rotate(7 18 7)"
+                />
+                <circle cx="28" cy="19" r="5.2" class="album-disc" />
+                <circle cx="28" cy="19" r="1.4" class="album-hole" />
+              </g>
+
+              <!-- Frente de carpeta -->
+              <path
+                class="folder-front"
+                d="M7 21.5h34v15.1c0 1.9-1.5 3.4-3.4 3.4H10.4C8.5 40 7 38.5 7 36.6V21.5Z"
+              />
+              <path class="folder-edge" d="M7 22h34" />
+            </svg>
+          </span>
+
+          <span class="cat-tab-label">Álbumes</span>
+        </button>
+
+        <!-- ARTISTAS -->
+        <button
+          type="button"
+          role="tab"
+          [class.is-active]="tab() === 'artist'"
+          [attr.aria-selected]="tab() === 'artist'"
+          (click)="tab.set('artist')"
+        >
+          <span class="cat-tab-art cat-tab-artists" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none">
+              <!-- Carpeta trasera -->
+              <path
+                class="folder-back"
+                d="M7 15.5C7 13.6 8.5 12 10.4 12H20l4 4h13.6c1.9 0 3.4 1.5 3.4 3.4v17.2c0 1.9-1.5 3.4-3.4 3.4H10.4C8.5 40 7 38.5 7 36.6V15.5Z"
+              />
+
+              <!-- Perfiles dentro de la carpeta -->
+              <g class="folder-artists">
+                <rect
+                  class="artist-card artist-card-back"
+                  x="12" y="11" width="20" height="25" rx="2"
+                  transform="rotate(-8 12 11)"
+                />
+                <rect
+                  class="artist-card artist-card-front"
+                  x="19" y="8" width="19" height="25" rx="2"
+                  transform="rotate(7 19 8)"
+                />
+
+                <circle cx="28.5" cy="17" r="4" class="artist-head" />
+                <path
+                  class="artist-body"
+                  d="M21.5 28c.7-4 3.1-6 7-6s6.3 2 7 6"
+                />
+              </g>
+
+              <!-- Frente de carpeta -->
+              <path
+                class="folder-front"
+                d="M7 21.5h34v15.1c0 1.9-1.5 3.4-3.4 3.4H10.4C8.5 40 7 38.5 7 36.6V21.5Z"
+              />
+              <path class="folder-edge" d="M7 22h34" />
+            </svg>
+          </span>
+
+          <span class="cat-tab-label">Artistas</span>
+        </button>
+
+      </div>
+
+      <div class="categories-filters">
+
+        <!-- BUSCADOR -->
+
+        <label class="cat-search">
+
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7"></circle>
+            <path d="m16 16 4 4"></path>
+          </svg>
+
+          <input
+            type="search"
+            placeholder="Buscar en tu biblioteca..."
+            aria-label="Filtrar categorías"
+            [value]="query()"
+            (input)="setQuery($event)"
+          />
+
+        </label>
+
+        <!-- ORDENAMIENTO PERSONALIZADO -->
+
+        <div class="cat-sort">
+
+          <span class="cat-sort-label">ORDENAR</span>
+
+          <div class="cat-sort-control">
+
+            <button
+              type="button"
+              class="cat-sort-button"
+              [class.is-open]="sortMenuOpen()"
+              [attr.aria-expanded]="sortMenuOpen()"
+              aria-haspopup="listbox"
+              aria-label="Ordenar categorías"
+              (click)="sortMenuOpen.set(!sortMenuOpen())"
+            >
+
+              <span class="cat-sort-icon">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 7h16M7 12h10m-7 5h4" />
+                </svg>
+              </span>
+
+              <span class="cat-sort-value">
+                {{ sort() === 'name' ? 'Nombre' : 'Más canciones' }}
+              </span>
+
+              <span
+                class="cat-sort-chevron"
+                [class.is-open]="sortMenuOpen()"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </span>
+
+            </button>
+
+            @if (sortMenuOpen()) {
+              <div
+                class="cat-sort-menu"
+                role="listbox"
+                aria-label="Opciones de orden"
+              >
+
+                <button
+                  type="button"
+                  class="cat-sort-option"
+                  [class.is-selected]="sort() === 'name'"
+                  role="option"
+                  [attr.aria-selected]="sort() === 'name'"
+                  (click)="setSort('name')"
+                >
+                  <span>Nombre</span>
+
+                  @if (sort() === 'name') {
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="m5 12 4 4L19 6" />
+                    </svg>
+                  }
+                </button>
+
+                <button
+                  type="button"
+                  class="cat-sort-option"
+                  [class.is-selected]="sort() === 'count'"
+                  role="option"
+                  [attr.aria-selected]="sort() === 'count'"
+                  (click)="setSort('count')"
+                >
+                  <span>Más canciones</span>
+
+                  @if (sort() === 'count') {
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="m5 12 4 4L19 6" />
+                    </svg>
+                  }
+                </button>
+
+              </div>
+            }
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+    <!-- CONTENIDO -->
+
+    <div class="categories-content">
+
+      <div class="categories-content-heading">
+        <div>
+          <h2>{{ tab() === 'artist' ? 'Artistas' : 'Álbumes' }}</h2>
+          <p>
+            {{ tab() === 'artist' ? artistCount() : albumCount() }}
+            {{ tab() === 'artist' ? 'artistas' : 'álbumes' }} en tu biblioteca
+          </p>
+        </div>
+      </div>
+
+      @if (items().length > 0) {
+
+        <div class="cat-grid">
+
+          @for (category of items(); track category.id) {
+
+            <a
+              class="cat-card"
+              [routerLink]="['/categories', category.kind, category.slug]"
+              [attr.aria-label]="category.name + ', ' + trackLabel(category.count)"
+            >
+
+              <div
+                class="cat-art"
+                [class.is-round]="category.kind === 'artist'"
+              >
+
+                @if (service.imageUrl(category); as url) {
+
+                  <img [src]="url" alt="" loading="lazy" />
+
+                } @else if (category.covers.length >= 4) {
+
+                  <div class="cat-mosaic">
+                    @for (cover of category.covers; track $index) {
+                      <img [src]="cover" alt="" loading="lazy" />
+                    }
+                  </div>
+
+                } @else if (category.covers.length > 0) {
+
+                  <img [src]="category.covers[0]" alt="" loading="lazy" />
+
+                } @else {
+
+                  <span class="cat-initial">
+                    {{ initial(category.name) }}
+                  </span>
+
+                }
+
+              </div>
+
+              <div class="cat-card-info">
+
+                <strong>{{ category.name }}</strong>
+
+                @if (category.kind === 'album' && category.artist) {
+                  <span class="cat-card-artist">
+                    {{ category.artist }}
+                  </span>
+                }
+
+                <span class="cat-card-description">
+                  {{ trackLabel(category.count) }}
+                </span>
+
+              </div>
+
+            </a>
+          }
+
+        </div>
+
+      } @else {
+
+        <div class="cat-empty">
+
+          <div class="cat-empty-icon">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="10.5" cy="10.5" r="6.5"></circle>
+              <path d="m15.5 15.5 5 5"></path>
+            </svg>
+          </div>
+
+          <strong>No hay categorías para mostrar</strong>
+
+          <span>
+            @if (query()) {
+              No encontramos resultados para tu búsqueda. Prueba con otro nombre.
+            } @else {
+              Cuando tu biblioteca tenga canciones con artista y álbum,
+              aparecerán aquí.
+
+              @if (canUseDesktopTools) {
+                Puedes utilizar Sense para completar los metadatos que faltan.
+              }
+            }
+          </span>
+
+        </div>
+
+      }
+
+    </div>
+
+  </section>
+
+  
+</section>

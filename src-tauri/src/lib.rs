@@ -116,6 +116,8 @@ pub fn run() {
         commands::audio::update_audio_metadata,
         commands::audio::set_volume,
         commands::audio::reinitialize_audio_device,
+        commands::audio::set_pitch_semitones,
+        commands::audio::get_pitch_semitones,
         // Downloads
         commands::downloads::detect_download_source,
         commands::downloads::move_download_to_library,
@@ -159,6 +161,17 @@ pub fn run() {
         commands::sense::test_sense_connection,
         commands::sense::get_sense_recommendations,
         commands::sense::recommend_eq_preset,
+        commands::sense::detect_library_categories,
+        // Categorías (imágenes de artistas y álbumes)
+        commands::categories::find_category_image,
+        commands::categories::download_category_image,
+        // Archivero (gestor de carpetas de Musex)
+        commands::archive::archive_roots,
+        commands::archive::archive_list,
+        commands::archive::archive_create_folder,
+        commands::archive::archive_rename,
+        commands::archive::archive_move,
+        commands::archive::archive_delete,
         // Library
         commands::library::scan_library,
         commands::library::scan_temp,
@@ -169,9 +182,12 @@ pub fn run() {
         streaming::revoke_paired_device,
         streaming::set_stream_playlists,
         streaming::set_stream_favorites,
+        streaming::stream_set_now_playing,
         // Segundo plano / controles del sistema
         media::media_set_metadata,
         media::media_set_playback,
+        media::set_close_behavior,
+        media::quit_app,
     ]);
 
     // Con música sonando, cerrar la ventana la deja en segundo plano.
@@ -188,6 +204,9 @@ pub fn run() {
         commands::filesystem::create_directory,
         commands::filesystem::path_exists,
         commands::filesystem::save_cover,
+        commands::filesystem::get_cover_layers,
+        commands::filesystem::remove_physical_cover,
+        commands::filesystem::remove_metadata_cover,
         commands::library::scan_library,
         commands::library::scan_temp,
         commands::library::import_tracks,

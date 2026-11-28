@@ -12,6 +12,7 @@ import {
 } from '../../core/services/sense.service'; 
  
 import { ModalService } from '../../core/services/modal.service'; 
+import { PitchCardComponent } from '../../components/pitch-card/pitch-card.component';
  
 type ConnectionStatus = 
   | 'idle' 
@@ -26,7 +27,7 @@ interface TutorialStep {
 @Component({ 
   selector: 'app-sense', 
   standalone: true, 
-  imports: [], 
+  imports: [PitchCardComponent], 
   templateUrl: './sense.component.html', 
   styleUrl: './sense.component.css', 
 }) 
