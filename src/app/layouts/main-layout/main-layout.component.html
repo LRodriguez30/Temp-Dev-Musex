@@ -600,7 +600,7 @@
           <button 
             type="button" 
             class="cover-remove-button" 
-            (click)="removeCover()" 
+            (click)="toggleRemoveMenu()"
           > 
 
             <svg 
@@ -628,10 +628,84 @@
 
           </button> 
 
+          @if (removeMenuOpen()) {
+
+            <div
+              class="mt-2 flex flex-col gap-1 rounded-lg border border-[#292b30] bg-[#111214] p-2 text-xs"
+            >
+
+              @if (coverLayers(); as layers) {
+
+                @if (!layers.url && !layers.physical && !layers.metadata) {
+                  <p class="px-2 py-1 text-zinc-500">
+                    Esta canción no tiene portada guardada.
+                  </p>
+                }
+
+                @if (layers.url) {
+                  <button
+                    type="button"
+                    class="rounded-md px-2 py-1.5 text-left text-zinc-300 hover:bg-[#17191b] hover:text-white"
+                    (click)="removeCoverLayer('url')"
+                  >
+                    Quitar dirección web
+                  </button>
+                }
+
+                @if (layers.physical) {
+                  <button
+                    type="button"
+                    class="rounded-md px-2 py-1.5 text-left text-zinc-300 hover:bg-[#17191b] hover:text-white"
+                    (click)="removeCoverLayer('physical')"
+                  >
+                    Quitar portada guardada (archivo)
+                  </button>
+                }
+
+                @if (layers.metadata) {
+                  <button
+                    type="button"
+                    class="rounded-md px-2 py-1.5 text-left text-zinc-300 hover:bg-[#17191b] hover:text-white"
+                    (click)="removeCoverLayer('metadata')"
+                  >
+                    Quitar portada de los metadatos
+                  </button>
+                }
+
+              } @else {
+                <p class="px-2 py-1 text-zinc-500">Comprobando…</p>
+              }
+
+            </div>
+
+          }
+
         </div> 
 
       </div> 
 
+      <div
+        class="music-metadata-fields"
+        style="grid-template-columns: 1fr; padding-top: 0;"
+      >
+
+        <label class="music-metadata-field">
+
+          <span>
+            PORTADA POR DIRECCIÓN WEB
+          </span>
+
+          <input
+            type="url"
+            placeholder="https://… dirección de la imagen"
+            [value]="coverUrlInput()"
+            (input)="coverUrlInput.set($any($event.target).value)"
+            (change)="applyCoverUrl()"
+          />
+
+        </label>
+
+      </div>
 
       <!-- ===================================================== 
            EDITABLE INFORMATION 

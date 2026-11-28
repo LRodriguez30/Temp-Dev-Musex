@@ -151,6 +151,20 @@ impl Registry {
         Ok((code, expires_at))
     }
 
+    /// Reutiliza el código vigente si aún le queda tiempo; si no, crea uno.
+    ///
+    /// Así abrir o refrescar la pantalla no invalida un QR que otro
+    /// teléfono está escaneando justo ahora.
+    pub fn current_or_begin_pairing(&mut self, now: u64) -> Result<(String, u64), String> {
+        if let Some(pairing) = &self.pairing {
+            if pairing.expires_at > now + 60 {
+                return Ok((pairing.code.clone(), pairing.expires_at));
+            }
+        }
+
+        self.begin_pairing(now)
+    }
+
     /// Canjea el código por un token propio del dispositivo.
     pub fn complete_pairing(
         &mut self,
@@ -176,6 +190,8 @@ impl Registry {
 
         // El código se consume: sirve para un solo dispositivo.
         self.pairing = None;
+
+        let name_key = device_name.trim().to_lowercase();
 
         let token = random_hex(24).map_err(PairError::Internal)?;
 
@@ -206,6 +222,18 @@ impl Registry {
                 paired_at: now,
                 last_seen: now,
             }),
+        }
+
+        // Un teléfono que se vincula de nuevo con otro ID no debe quedar
+        // duplicado: se quitan los registros con el mismo nombre que ya
+        // no están conectados.
+        if !name_key.is_empty() {
+            self.devices.retain(|device| {
+                device.id == device_id
+                    || device.name.to_lowercase() != name_key
+                    || (device.last_seen > 0
+                        && now.saturating_sub(device.last_seen) <= ONLINE_WINDOW_SECS)
+            });
         }
 
         self.save();

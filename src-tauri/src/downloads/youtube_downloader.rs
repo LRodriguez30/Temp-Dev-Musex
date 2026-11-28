@@ -559,6 +559,11 @@ impl Downloader for YouTubeDownloader {
                         )
                     )
                 })?
+                // yt-dlp es un programa de Python: sin esto, su salida
+                // usa la página de códigos de Windows y los caracteres
+                // fuera de ella se pierden.
+                .env("PYTHONUTF8", "1")
+                .env("PYTHONIOENCODING", "utf-8")
                 .args([
                     "-x",
 
@@ -587,7 +592,21 @@ impl Downloader for YouTubeDownloader {
 
                     "--newline",
 
-                    "--restrict-filenames",
+                    // Nombres de archivo en Unicode.
+                    //
+                    // `--restrict-filenames` reemplazaba todo carácter que
+                    // no fuera ASCII por guiones bajos, así que los títulos
+                    // en japonés, chino, coreano, ruso, árabe, etc. se
+                    // perdían (quedaban como "_" o "-").
+                    //
+                    // `--windows-filenames` conserva Unicode y solo cambia
+                    // los caracteres que Windows no admite (: ? * " < > |).
+                    // `--trim-filenames` evita rutas demasiado largas, que
+                    // con títulos CJK (3 bytes por carácter) son frecuentes.
+                    "--windows-filenames",
+
+                    "--trim-filenames",
+                    "140",
 
                     // -------------------------------------------------
                     // FFmpeg empaquetado con Musex
@@ -633,11 +652,21 @@ impl Downloader for YouTubeDownloader {
                     // Metadata
                     // -------------------------------------------------
 
+                    // Quita el sufijo " - Topic" de los canales que YouTube
+                    // genera automáticamente para los artistas.
+                    "--replace-in-metadata",
+                    "uploader,artist,creator",
+                    " - Topic$",
+                    "",
+
+                    // Prefiere los campos musicales que YouTube publica
+                    // (track, artist, album, release_date). Si el video no
+                    // los tiene, usa el título y el canal como antes.
                     "--parse-metadata",
-                    "%(title)s:%(meta_title)s",
+                    "%(track,title)s:%(meta_title)s",
 
                     "--parse-metadata",
-                    "%(uploader)s:%(meta_artist)s",
+                    "%(artist,creator,uploader)s:%(meta_artist)s",
 
                     "--parse-metadata",
                     "%(album|)s:%(meta_album)s",
@@ -646,9 +675,25 @@ impl Downloader for YouTubeDownloader {
                     "%(genre|)s:%(meta_genre)s",
 
                     "--parse-metadata",
-                    "%(upload_date|)s:%(meta_date)s",
+                    "%(release_date,upload_date|)s:%(meta_date)s",
 
                     "--embed-metadata",
+
+                    // -------------------------------------------------
+                    // Portada
+                    // -------------------------------------------------
+                    //
+                    // Se descarga como JPG (los MP3 no admiten WebP), se
+                    // recorta al centro en formato cuadrado, se incrusta en
+                    // el archivo y se conserva junto al audio para que
+                    // `move_download_to_library` la copie a Musex.
+
+                    "--write-thumbnail",
+                    "--convert-thumbnails",
+                    "jpg",
+                    "--ppa",
+                    "ThumbnailsConvertor+ffmpeg_o:-c:v mjpeg -vf crop=\"'if(gt(ih,iw),iw,ih)':'if(gt(iw,ih),ih,iw)'\"",
+                    "--embed-thumbnail",
 
                     // -------------------------------------------------
                     // Salida

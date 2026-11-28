@@ -318,11 +318,27 @@ export class ExploreComponent implements OnInit {
 
     const added = this.downloads.addDownload(item.url, item.title);
 
-    if (added) {
-      this.notifications.success('Añadida a descargas.');
-    } else {
+    if (!added) {
       this.notifications.error('No se pudo añadir a descargas.');
+      return;
     }
+
+    // Antes solo se creaba la entrada "pendiente" y había que iniciarla
+    // a mano desde Descargas. Ahora arranca de inmediato.
+    this.notifications.success('Descargando…');
+
+    this.downloads
+      .queueDownload(added.id, { immediate: true })
+      .catch(error => {
+
+        console.error('No se pudo iniciar la descarga:', error);
+
+        this.notifications.error(
+          typeof error === 'string'
+            ? error
+            : 'No se pudo iniciar la descarga.'
+        );
+      });
   }
 
   remove(item: ExploreItem): void {

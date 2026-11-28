@@ -314,6 +314,17 @@ export class DownloadItemComponent {
     );
   }
 
+  /** Texto del botón según el estado: cancelar si está activa, eliminar si ya terminó. */
+  get cancelLabel(): string {
+
+    return (
+      this.download.status === 'pending' ||
+      this.download.status === 'downloading'
+        ? 'Cancelar descarga'
+        : 'Eliminar de la cola'
+    );
+  }
+
   /**
    * Solicita cancelar la descarga.
    *

@@ -1,0 +1,178 @@
+.pitch-card {
+  padding: 22px;
+  border: 1px solid #292b30;
+  border-radius: 18px;
+  background: #111214;
+}
+
+.pitch-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.pitch-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.pitch-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--musex-accent) 12%, transparent);
+  color: var(--musex-accent);
+}
+
+.pitch-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.pitch-title h3 {
+  margin: 0;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.pitch-title p {
+  margin: 4px 0 0;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.pitch-value {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.pitch-value.is-active {
+  color: var(--musex-accent);
+}
+
+.pitch-value small {
+  margin-top: 2px;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* ---------- Control ---------- */
+
+.pitch-control {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 26px;
+}
+
+.pitch-step {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #292b30;
+  border-radius: 50%;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 160ms ease, color 160ms ease;
+}
+
+.pitch-step:hover:not(:disabled) {
+  border-color: var(--musex-accent);
+  color: var(--musex-accent);
+}
+
+.pitch-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.pitch-slider {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  border-radius: 999px;
+  outline: none;
+  background: #292b30;
+  accent-color: var(--musex-accent);
+  cursor: pointer;
+}
+
+.pitch-slider:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--musex-accent) 60%, transparent);
+  outline-offset: 6px;
+}
+
+.pitch-scale {
+  display: flex;
+  justify-content: space-between;
+  margin: 10px 48px 0;
+  color: rgba(255, 255, 255, 0.32);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Pie ---------- */
+
+.pitch-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #1d1f23;
+}
+
+.pitch-note {
+  color: rgba(255, 255, 255, 0.42);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.pitch-reset {
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid #292b30;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.75);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 160ms ease, color 160ms ease;
+}
+
+.pitch-reset:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #fff;
+}
+
+.pitch-reset:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

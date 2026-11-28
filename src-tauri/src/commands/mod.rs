@@ -19,3 +19,7 @@ pub mod downloads;
 pub mod equalizer;
 #[cfg(desktop)]
 pub mod sense;
+#[cfg(desktop)]
+pub mod categories;
+#[cfg(desktop)]
+pub mod archive;

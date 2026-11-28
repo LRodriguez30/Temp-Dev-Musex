@@ -91,6 +91,39 @@ pub fn get_audio_duration(
 /// Cambia el volumen del reproductor.
 ///
 /// Angular envía un valor normalizado entre 0.0 y 1.0.
+// =============================================================
+// TONALIDAD
+// =============================================================
+//
+// Cambia el tono (en semitonos, de -12 a +12) sin alterar la
+// velocidad. Afecta a la reproducción normal y a la del
+// ecualizador, y se puede cambiar mientras suena la canción.
+// =============================================================
+
+#[tauri::command]
+pub fn set_pitch_semitones(
+    semitones: f32,
+    player: State<'_, AudioPlayer>,
+) -> Result<(), String> {
+    if !semitones.is_finite() {
+        return Err(
+            "El valor de tonalidad no es válido."
+                .to_string()
+        );
+    }
+
+    player.pitch_state().set_semitones(semitones);
+
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_pitch_semitones(
+    player: State<'_, AudioPlayer>,
+) -> f32 {
+    player.pitch_state().semitones()
+}
+
 #[tauri::command]
 pub fn set_volume(
     volume: f32,

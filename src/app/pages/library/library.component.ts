@@ -22,6 +22,8 @@ import {
   signal
 } from '@angular/core';
 
+import { Router } from '@angular/router';
+
 import { FormsModule } from '@angular/forms';
 import { open } from '@tauri-apps/plugin-dialog';
 
@@ -31,6 +33,9 @@ import { DownloadService } from '../../core/services/download.service';
 import { PlayerService } from '../../core/services/player.service';
 import { DownloadHistoryService } from '../../core/services/download-history.service';
 import { QueueService } from '../../core/services/queue.service';
+import { CategoriesService } from '../../core/services/categories.service';
+import { NotificationService } from '../../core/services/notification.service';
+import { SenseService } from '../../core/services/sense.service';
 
 import { MusicTableComponent } from '../../components/music-table/music-table.component';
 import { DropZoneComponent } from '../../components/drop-zone/drop-zone.component';
@@ -103,6 +108,18 @@ export class LibraryComponent implements OnInit {
 
   readonly queueService =
     inject(QueueService);
+  
+  private readonly router =
+    inject(Router);
+
+  private readonly categoriesService =
+    inject(CategoriesService);
+
+  private readonly senseService =
+    inject(SenseService);
+
+  private readonly notificationService =
+    inject(NotificationService);
 
 
   // ===========================================================
@@ -139,6 +156,41 @@ export class LibraryComponent implements OnInit {
     this.modalService.openAddSelectedToPlaylist(
       tracks.map(track => track.id)
     );
+  }
+
+  /**
+   * Analiza con Sense solo las canciones seleccionadas y lleva a
+   * Categorías, donde se revisan y aplican los cambios propuestos.
+   */
+  async detectSelectedMetadata(
+    tracks: Track[]
+  ): Promise<void> {
+
+    if (tracks.length === 0) {
+      return;
+    }
+
+    await this.senseService.ensureLoaded();
+
+    const sense = this.senseService.settings();
+
+    if (
+      !sense.enabled ||
+      !sense.hasApiKey ||
+      !sense.capabilities.libraryAnalysis
+    ) {
+
+      this.notificationService.warning(
+        'Sense no está listo',
+        'Actívalo, añade tu clave y habilita el análisis de biblioteca en la sección Sense.'
+      );
+
+      return;
+    }
+
+    await this.router.navigateByUrl('/categories');
+
+    void this.categoriesService.detect(tracks);
   }
 
 

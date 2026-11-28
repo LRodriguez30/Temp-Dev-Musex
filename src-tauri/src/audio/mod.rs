@@ -15,4 +15,7 @@ pub mod metadata;
 pub mod decoder;
 
 #[cfg(desktop)]
+pub mod pitch;
+
+#[cfg(desktop)]
 pub mod player;

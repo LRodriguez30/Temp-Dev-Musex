@@ -22,6 +22,27 @@ export class ThemeSettingsModalComponent {
 
   readonly graceOptions = [3, 5, 10, 15];
 
+  readonly toastModes: {
+    value: 'normal' | 'transparent' | 'dodge';
+    label: string;
+  }[] = [
+    { value: 'dodge', label: 'Inteligente (se apartan al acercar el cursor)' },
+    { value: 'transparent', label: 'Siempre transparentes' },
+    { value: 'normal', label: 'Normales' }
+  ];
+
+  readonly toastMaxOptions = [1, 2, 3, 4, 5];
+
+  setToastMode(value: string): void {
+    this.settingsService.setToastMode(
+      value as 'normal' | 'transparent' | 'dodge'
+    );
+  }
+
+  setToastMax(value: string): void {
+    this.settingsService.setToastMaxVisible(Number(value));
+  }
+
   @Output() closed = new EventEmitter<void>();
 
   toggleAutoPick(): void {
@@ -35,6 +56,16 @@ export class ThemeSettingsModalComponent {
   clearHistory(): void {
     this.historyService.clearHistory();
     this.notificationService.info('Historial de escucha borrado.');
+  }
+
+  setCloseBehavior(value: string): void {
+    this.settingsService.setCloseBehavior(
+      value === 'quit' ? 'quit' : 'background'
+    );
+  }
+
+  setCloseWarning(checked: boolean): void {
+    this.settingsService.setCloseWarning(checked);
   }
 
   setAccent(color: string): void {

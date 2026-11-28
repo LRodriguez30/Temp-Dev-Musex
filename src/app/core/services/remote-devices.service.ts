@@ -24,6 +24,9 @@ export interface RemoteDevice {
   token: string;
   pairedAt: number;
   lastConnectedAt: number;
+  
+  /** Otras direcciones del escritorio por las que se puede probar. */
+  alts?: string[];
 }
 
 const DEVICES_KEY = 'musex.devices';
@@ -165,10 +168,14 @@ export class RemoteDevicesService {
         throw new Error('El código QR no es válido.');
       }
 
-      const base = `${url.protocol}//${url.host}`;
+      const bases = [
+        `${url.protocol}//${url.host}`,
+        ...url.searchParams.getAll('alt')
+      ].filter(item => /^https?:\/\/[^/\s]+$/.test(item));
 
-      const response = await this.fetchWithTimeout(
-        `${base}/pair`,
+      const { response, base } = await this.fetchFirst(
+        bases,
+        '/pair',
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -178,7 +185,7 @@ export class RemoteDevicesService {
             deviceName: this.clientName()
           })
         },
-        6000
+        4000
       );
 
       if (response.status === 401) {
@@ -205,6 +212,7 @@ export class RemoteDevicesService {
         hostId: result.hostId || hostId,
         name: result.hostName || hostName,
         base,
+        alts: bases.filter(item => item !== base),
         token: result.token,
         pairedAt: now,
         lastConnectedAt: now
@@ -292,6 +300,9 @@ export class RemoteDevicesService {
     );
   }
 
+  /** Comprobaciones en curso, para que no se solapen. */
+  private readonly inFlight = new Set<string>();
+
   async check(hostId: string): Promise<ConnectionState> {
 
     const device = this.devices().find(
@@ -302,39 +313,71 @@ export class RemoteDevicesService {
       return 'offline';
     }
 
+    if (this.inFlight.has(hostId)) {
+      return this.states()[hostId] ?? 'checking';
+    }
+
+    this.inFlight.add(hostId);
+
+    const bases = [
+      device.base,
+      ...(device.alts ?? []).filter(item => item !== device.base)
+    ];
+
     try {
 
-      const response = await this.fetchWithTimeout(
-        `${device.base}/ping?token=${encodeURIComponent(device.token)}`,
-        {},
-        PING_TIMEOUT_MS
-      );
+      // Un fallo suelto de Wi-Fi no debe marcarlo sin conexión:
+      // se reintenta una vez antes de rendirse.
+      for (let attempt = 0; attempt < 2; attempt++) {
 
-      if (response.status === 401) {
+        try {
 
-        this.setState(hostId, 'revoked');
+          const { response, base } = await this.fetchFirst(
+            bases,
+            `/ping?token=${encodeURIComponent(device.token)}`,
+            {},
+            PING_TIMEOUT_MS
+          );
 
-        return 'revoked';
+          if (response.status === 401) {
+
+            this.setState(hostId, 'revoked');
+
+            return 'revoked';
+          }
+
+          if (!response.ok) {
+
+            this.setState(hostId, 'offline');
+
+            return 'offline';
+          }
+
+          if (base !== device.base) {
+            this.switchBase(hostId, base);
+          }
+
+          this.setState(hostId, 'connected');
+
+          this.touch(hostId);
+
+          return 'connected';
+
+        } catch {
+
+          if (attempt === 0) {
+            await new Promise(resolve => setTimeout(resolve, 600));
+          }
+        }
       }
-
-      if (!response.ok) {
-
-        this.setState(hostId, 'offline');
-
-        return 'offline';
-      }
-
-      this.setState(hostId, 'connected');
-
-      this.touch(hostId);
-
-      return 'connected';
-
-    } catch {
 
       this.setState(hostId, 'offline');
 
       return 'offline';
+
+    } finally {
+
+      this.inFlight.delete(hostId);
     }
   }
 
@@ -442,6 +485,68 @@ export class RemoteDevicesService {
       );
 
     } catch { /* sin almacenamiento */ }
+  }
+
+  /** Prueba cada dirección en orden y devuelve la primera que responde. */
+  private async fetchFirst(
+    bases: string[],
+    path: string,
+    init: RequestInit,
+    timeoutMs: number
+  ): Promise<{ response: Response; base: string }> {
+
+    let lastError: unknown =
+      new Error('No hay direcciones para probar.');
+
+    for (const base of bases) {
+
+      try {
+
+        const response = await this.fetchWithTimeout(
+          `${base}${path}`,
+          init,
+          timeoutMs
+        );
+
+        return { response, base };
+
+      } catch (error) {
+
+        lastError = error;
+      }
+    }
+
+    throw lastError;
+  }
+
+  /** La dirección que respondió pasa a ser la principal. */
+  private switchBase(hostId: string, base: string): void {
+
+    this.devices.update(devices =>
+      devices.map(device =>
+        device.hostId !== hostId
+          ? device
+          : {
+            ...device,
+            base,
+            alts: [device.base, ...(device.alts ?? [])]
+              .filter(item => item !== base)
+          }
+      )
+    );
+
+    this.persist();
+
+    if (this.activeHostId() === hostId) {
+
+      const active = this.devices().find(
+        device => device.hostId === hostId
+      );
+
+      if (active) {
+        setRemote({ base: active.base, token: active.token });
+      }
+    }
   }
 
   private async fetchWithTimeout(

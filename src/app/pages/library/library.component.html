@@ -825,6 +825,8 @@
             (more)="openMore($event)"
             (addToPlaylist)="openAddToPlaylist($event)"
             (addSelectedToPlaylist)="openAddSelectedToPlaylist($event)"
+            [showDetect]="true"
+            (detectSelected)="detectSelectedMetadata($event)"
           ></app-music-table>
 
 

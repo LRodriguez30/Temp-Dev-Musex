@@ -25,6 +25,7 @@ use rodio::{
 };
 
 use super::decoder::decode_file;
+use super::pitch::{PitchSource, PitchState};
 
 use crate::equalizer::{
     EqualizerSource,
@@ -60,6 +61,7 @@ pub struct AudioPlayer {
 
     /// Estado compartido de las bandas del ecualizador.
     eq_state: Arc<EqualizerState>,
+    pitch_state: Arc<PitchState>,
 
     /// Ruta de la pista actualmente asociada al ecualizador.
     ///
@@ -91,6 +93,7 @@ impl AudioPlayer {
         let eq_player = Player::connect_new(output.mixer());
 
         let eq_state = EqualizerState::new();
+        let pitch_state = PitchState::new();
 
         Ok(Self {
             output: Mutex::new(output),
@@ -99,6 +102,7 @@ impl AudioPlayer {
 
             eq_player: Mutex::new(eq_player),
             eq_state,
+            pitch_state,
 
             eq_current_path: Mutex::new(None),
         })
@@ -139,7 +143,7 @@ impl AudioPlayer {
         );
 
         // Agregar la nueva fuente.
-        player.append(equalized);
+        player.append(PitchSource::new(equalized, self.pitch_state.clone()));
 
         // Comenzar reproducción.
         player.play();
@@ -225,7 +229,7 @@ impl AudioPlayer {
                 self.eq_state.clone(),
             );
 
-            player.append(equalized);
+            player.append(PitchSource::new(equalized, self.pitch_state.clone()));
 
             // Comenzar nuevamente desde el inicio.
             player.play();
@@ -343,6 +347,11 @@ impl AudioPlayer {
         self.eq_state.clone()
     }
 
+    /// Estado compartido del cambio de tonalidad.
+    pub fn pitch_state(&self) -> Arc<PitchState> {
+        self.pitch_state.clone()
+    }
+
 
     // =========================================================
     // REPRODUCTOR NORMAL
@@ -369,7 +378,7 @@ impl AudioPlayer {
 
         let source = decode_file(path)?;
 
-        player.append(source);
+        player.append(PitchSource::new(source, self.pitch_state.clone()));
         player.play();
 
         drop(player);
@@ -656,7 +665,7 @@ impl AudioPlayer {
                         .to_string()
                 })?;
 
-            player.append(source);
+            player.append(PitchSource::new(source, self.pitch_state.clone()));
 
             // La fuente nueva comienza desde 0.
             // try_seek la lleva a la posición anterior.

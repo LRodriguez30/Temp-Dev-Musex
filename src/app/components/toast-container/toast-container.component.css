@@ -6,7 +6,7 @@
     toast-enter
     220ms
     cubic-bezier(0.22, 1, 0.36, 1)
-    both;
+    backwards;
 }
 
 
@@ -115,4 +115,14 @@
     animation: none;
   }
 
+}
+
+/* Notificaciones transparentes y atravesables para no bloquear botones */
+.toast-wrap .toast {
+  transition: opacity 160ms ease;
+}
+
+.toast-wrap.toast-ghost .toast:not(.toast-leaving) {
+  opacity: 0.18;
+  pointer-events: none !important;
 }

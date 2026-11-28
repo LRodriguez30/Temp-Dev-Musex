@@ -58,6 +58,12 @@ pub struct MediaState {
 
     /// Duración de la canción actual en milisegundos.
     duration_ms: AtomicU64,
+
+    /// Cerrar la ventana siempre cierra Musex (sin segundo plano).
+    quit_on_close: AtomicBool,
+
+    /// Pedir confirmación antes de cerrar Musex del todo.
+    warn_on_close: AtomicBool,
 }
 
 impl MediaState {
@@ -67,6 +73,8 @@ impl MediaState {
             controls: Mutex::new(None),
             playing: AtomicBool::new(false),
             duration_ms: AtomicU64::new(0),
+            quit_on_close: AtomicBool::new(false),
+            warn_on_close: AtomicBool::new(true),
         }
     }
 
@@ -265,6 +273,23 @@ pub fn media_set_playback(
     Ok(())
 }
 
+/// Guarda cómo debe comportarse el botón de cerrar la ventana.
+#[tauri::command]
+pub fn set_close_behavior(
+    state: State<'_, MediaState>,
+    quit_on_close: bool,
+    warn_on_close: bool,
+) {
+    state.quit_on_close.store(quit_on_close, Ordering::Relaxed);
+    state.warn_on_close.store(warn_on_close, Ordering::Relaxed);
+}
+
+/// Cierra Musex por completo (lo llama la interfaz tras confirmar).
+#[tauri::command]
+pub fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
+
 // =============================================================
 // BANDEJA DEL SISTEMA
 // =============================================================
@@ -314,19 +339,42 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 // CERRAR VENTANA
 // =============================================================
 
-/// Con música sonando, cerrar la ventana la oculta y la música
-/// sigue. Con la música en pausa o detenida, Musex se cierra.
+/// Decide qué hace el botón de cerrar la ventana:
+///
+/// - Si Musex se va a cerrar del todo y la advertencia está activa,
+///   se frena el cierre y se pide confirmación a la interfaz.
+/// - Con "cerrar siempre", la ventana se cierra y Musex termina.
+/// - Si no, con música sonando la ventana se oculta y sigue sonando.
 pub fn handle_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
         if window.label() != "main" {
             return;
         }
 
-        let playing = window
-            .app_handle()
+        let app = window.app_handle();
+
+        let (playing, quit_on_close, warn_on_close) = app
             .try_state::<MediaState>()
-            .map(|state| state.is_playing())
-            .unwrap_or(false);
+            .map(|state| {
+                (
+                    state.is_playing(),
+                    state.quit_on_close.load(Ordering::Relaxed),
+                    state.warn_on_close.load(Ordering::Relaxed),
+                )
+            })
+            .unwrap_or((false, false, true));
+
+        let will_exit = quit_on_close || !playing;
+
+        if will_exit && warn_on_close {
+            api.prevent_close();
+            let _ = app.emit("close-warning", ());
+            return;
+        }
+
+        if quit_on_close {
+            return;
+        }
 
         if playing {
             api.prevent_close();

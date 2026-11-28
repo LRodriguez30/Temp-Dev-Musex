@@ -96,7 +96,10 @@ interface CoverOverride {
   coverType?: 'icon' | 'image';
   coverIcon?: string;
   coverColor?: string;
+  coverUrl?: string;
 }
+
+export type CoverLayer = 'url' | 'physical' | 'metadata';
 
 // =============================================================
 // SERVICE
@@ -343,6 +346,7 @@ export class LibraryService {
             track.addedAt,
 
           image:
+            coverOverrides?.coverUrl ||
             this.resolveCoverPath(
               track.coverPath
             ),
@@ -372,7 +376,10 @@ export class LibraryService {
             coverOverrides?.coverIcon,
 
           coverColor:
-            coverOverrides?.coverColor
+            coverOverrides?.coverColor,
+        
+          coverUrl:
+            coverOverrides?.coverUrl
         };
       });
 
@@ -483,6 +490,7 @@ export class LibraryService {
               track.addedAt,
 
             image:
+              coverOverrides?.coverUrl ||
               this.resolveCoverPath(
                 track.coverPath
               ),
@@ -503,7 +511,10 @@ export class LibraryService {
               coverOverrides?.coverIcon,
 
             coverColor:
-              coverOverrides?.coverColor
+              coverOverrides?.coverColor          ,
+            
+            coverUrl:
+              coverOverrides?.coverUrl
           };
         });
 
@@ -624,6 +635,16 @@ export class LibraryService {
           }
         );
 
+      // Convertir la ruta física en una URL utilizable por Tauri.
+      const image =
+        this.resolveCoverPath(coverPath);
+
+      // Actualizar inmediatamente la canción en Angular.
+      this.updateCover(trackId, {
+        coverType: 'image',
+        image
+      });
+
       return coverPath;
 
     } catch (error) {
@@ -681,6 +702,99 @@ export class LibraryService {
         );
       }
     }
+  }
+
+  // ===========================================================
+  // CAPAS DE PORTADA
+  // ===========================================================
+
+  /** Qué portadas existen para la canción (URL, físico, metadatos). */
+  async getCoverLayers(
+    trackId: string
+  ): Promise<{ url: boolean; physical: boolean; metadata: boolean }> {
+
+    const track = this.getTrack(trackId);
+
+    let physical = false;
+    let metadata = false;
+
+    try {
+
+      const result = await invoke<{
+        physical: boolean;
+        metadata: boolean;
+      }>(
+        'get_cover_layers',
+        {
+          trackId,
+          filePath: track?.path ?? ''
+        }
+      );
+
+      physical = result.physical;
+      metadata = result.metadata;
+
+    } catch (error) {
+
+      console.error('No se pudieron comprobar las portadas:', error);
+    }
+
+    return { url: !!track?.coverUrl, physical, metadata };
+  }
+
+  /** Quita una sola capa de portada y vuelve a leer la biblioteca. */
+  async removeCoverLayer(
+    trackId: string,
+    layer: CoverLayer
+  ): Promise<void> {
+
+    const track = this.getTrack(trackId);
+
+    if (!track) {
+      return;
+    }
+
+    if (layer === 'url') {
+
+      this.tracks.update(tracks =>
+        tracks.map(item =>
+          item.id !== trackId
+            ? item
+            : {
+              ...item,
+              coverUrl: undefined,
+              coverType:
+                item.coverType === 'icon' ? 'icon' : undefined
+            }
+        )
+      );
+
+      this.saveCovers();
+
+    } else {
+
+      if (layer === 'physical') {
+        await invoke<void>('remove_physical_cover', { trackId });
+      } else {
+        await invoke<void>('remove_metadata_cover', { filePath: track.path });
+      }
+
+      // Sin capa URL, ya no debe quedar guardado "tiene imagen".
+      if (!track.coverUrl && track.coverType === 'image') {
+
+        this.tracks.update(tracks =>
+          tracks.map(item =>
+            item.id !== trackId
+              ? item
+              : { ...item, coverType: undefined }
+          )
+        );
+
+        this.saveCovers();
+      }
+    }
+
+    await this.scanLibrary();
   }
 
   // ===========================================================
@@ -1166,12 +1280,9 @@ export class LibraryService {
       coverType?: 'image' | 'icon';
       coverIcon?: string;
       coverColor?: string;
-
-      /**
-       * URL de Tauri generada a partir de la ruta
-       * física de la portada.
-       */
       image?: string;
+      /** Dirección web de la portada (solo con coverType 'image'). */
+      coverUrl?: string;
     }
   ): void {
 
@@ -1197,6 +1308,12 @@ export class LibraryService {
             coverColor:
               cover.coverType === 'icon'
                 ? cover.coverColor
+                : undefined,
+
+            // Elegir archivo o icono reemplaza la URL anterior.
+            coverUrl:
+              cover.coverType === 'image'
+                ? cover.coverUrl
                 : undefined,
 
             image:
@@ -1242,7 +1359,10 @@ export class LibraryService {
           track.coverIcon,
 
         coverColor:
-          track.coverColor
+          track.coverColor,
+        
+        coverUrl:
+          track.coverUrl
       };
     }
 

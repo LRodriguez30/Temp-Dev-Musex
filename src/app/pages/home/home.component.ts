@@ -7,6 +7,7 @@ import { HistoryService } from '../../core/services/history.service';
 
 import { SongCardComponent } from '../../components/song-card/song-card.component';
 import { PlaylistCardComponent } from '../../components/playlist-card/playlist-card.component';
+import { HomeOverviewComponent } from '../../components/home-overview/home-overview.component';
 
 import { Track } from '../../core/models/track.model';
 
@@ -27,6 +28,7 @@ import { Track } from '../../core/models/track.model';
   imports: [
     SongCardComponent,
     PlaylistCardComponent,
+    HomeOverviewComponent,
   ],
   templateUrl: './home.component.html',
   styleUrl: './home.component.css'

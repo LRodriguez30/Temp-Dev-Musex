@@ -21,7 +21,7 @@ mod registry;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use axum::{
     extract::{Path, Query, Request, State},
@@ -31,7 +31,7 @@ use axum::{
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
-use tauri::State as TauriState;
+use tauri::{Emitter, State as TauriState};
 use tower::ServiceExt;
 use tower_http::{cors::CorsLayer, services::ServeFile};
 
@@ -62,6 +62,8 @@ struct ServerState {
     tracks: Arc<RwLock<Vec<Track>>>,
     playlists: Arc<RwLock<String>>,
     favorites: Arc<RwLock<String>>,
+    now_playing: Arc<RwLock<NowPlaying>>,
+    app: tauri::AppHandle,
 }
 
 #[derive(Deserialize)]
@@ -158,6 +160,135 @@ async fn ping(
 }
 
 // -------------------------------------------------------------
+// REPRODUCCIÓN ACTUAL Y CONTROL REMOTO (Handoff)
+// -------------------------------------------------------------
+
+/// Lo que suena ahora en el escritorio (lo publica Angular).
+#[derive(Default)]
+struct NowPlaying {
+    track_id: Option<String>,
+    status: String,
+    position_secs: f64,
+    duration_secs: f64,
+    queue: Vec<String>,
+    updated_at: Option<Instant>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NowPlayingResponse {
+    track_id: Option<String>,
+    status: String,
+    position_secs: f64,
+    duration_secs: f64,
+    queue: Vec<String>,
+}
+
+async fn now_playing(
+    State(state): State<ServerState>,
+    Query(auth): Query<Auth>,
+) -> Response {
+    if !state.authorize(&auth) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+
+    let Ok(snapshot) = state.now_playing.read() else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+
+    let status = if snapshot.track_id.is_some() && !snapshot.status.is_empty() {
+        snapshot.status.clone()
+    } else {
+        "stopped".to_string()
+    };
+
+    // La posición se publica solo de vez en cuando: se estima hasta ahora.
+    let mut position = snapshot.position_secs;
+
+    if status == "playing" {
+        if let Some(updated) = snapshot.updated_at {
+            position += updated.elapsed().as_secs_f64();
+        }
+    }
+
+    if snapshot.duration_secs > 0.0 {
+        position = position.min(snapshot.duration_secs);
+    }
+
+    Json(NowPlayingResponse {
+        track_id: snapshot.track_id.clone(),
+        status,
+        position_secs: position,
+        duration_secs: snapshot.duration_secs,
+        queue: snapshot.queue.clone(),
+    })
+    .into_response()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ControlRequest {
+    command: String,
+    track_id: Option<String>,
+    position_secs: Option<f64>,
+    playing: Option<bool>,
+    queue: Option<Vec<String>>,
+}
+
+/// Payload del evento `remote-play` que recibe Angular.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RemotePlay {
+    track_id: String,
+    position_secs: f64,
+    playing: bool,
+    queue: Vec<String>,
+}
+
+async fn control(
+    State(state): State<ServerState>,
+    Query(auth): Query<Auth>,
+    Json(request): Json<ControlRequest>,
+) -> Response {
+    if !state.authorize(&auth) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+
+    match request.command.as_str() {
+        // Mismos comandos que los botones multimedia del sistema.
+        "play" | "pause" | "toggle" | "next" | "prev" => {
+            let _ = state.app.emit("media-control", request.command.clone());
+        }
+
+        "play-track" => {
+            let Some(track_id) = request.track_id.filter(|id| !id.is_empty()) else {
+                return StatusCode::BAD_REQUEST.into_response();
+            };
+
+            let position_secs = request
+                .position_secs
+                .filter(|seconds| seconds.is_finite())
+                .unwrap_or(0.0)
+                .max(0.0);
+
+            let _ = state.app.emit(
+                "remote-play",
+                RemotePlay {
+                    track_id,
+                    position_secs,
+                    playing: request.playing.unwrap_or(true),
+                    queue: request.queue.unwrap_or_default(),
+                },
+            );
+        }
+
+        _ => return StatusCode::BAD_REQUEST.into_response(),
+    }
+
+    StatusCode::NO_CONTENT.into_response()
+}
+
+// -------------------------------------------------------------
 // BIBLIOTECA
 // -------------------------------------------------------------
 
@@ -172,6 +303,26 @@ struct RemoteTrack {
     duration: Option<u64>,
     added_at: String,
     has_cover: bool,
+    size: u64,
+    modified: u64,
+    ext: String,
+    cover_modified: u64,
+}
+
+/// Tamaño y fecha de modificación (ms desde 1970) de un archivo.
+fn file_stamp(path: &str) -> (u64, u64) {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return (0, 0);
+    };
+
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|elapsed| elapsed.as_millis() as u64)
+        .unwrap_or(0);
+
+    (meta.len(), modified)
 }
 
 async fn scan(state: &ServerState) -> Option<Vec<Track>> {
@@ -216,15 +367,35 @@ async fn library(
 
     let remote: Vec<RemoteTrack> = tracks
         .iter()
-        .map(|track| RemoteTrack {
-            id: track.id.clone(),
-            title: track.title.clone(),
-            artist: track.artist.clone(),
-            album: track.album.clone(),
-            genre: track.genre.clone(),
-            duration: track.duration,
-            added_at: track.added_at.clone(),
-            has_cover: track.cover_path.is_some(),
+        .map(|track| {
+            let (size, modified) = file_stamp(&track.path);
+
+            let cover_modified = track
+                .cover_path
+                .as_deref()
+                .map(|path| file_stamp(path).1)
+                .unwrap_or(0);
+
+            let ext = std::path::Path::new(&track.path)
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .unwrap_or("")
+                .to_lowercase();
+
+            RemoteTrack {
+                id: track.id.clone(),
+                title: track.title.clone(),
+                artist: track.artist.clone(),
+                album: track.album.clone(),
+                genre: track.genre.clone(),
+                duration: track.duration,
+                added_at: track.added_at.clone(),
+                has_cover: track.cover_path.is_some(),
+                size,
+                modified,
+                ext,
+                cover_modified,
+            }
         })
         .collect();
 
@@ -354,6 +525,8 @@ fn router(state: ServerState) -> Router {
         .route("/pair", post(pair))
         .route("/ping", get(ping))
         .route("/library", get(library))
+        .route("/nowplaying", get(now_playing))
+        .route("/control", post(control))
         .route("/playlists", get(playlists))
         .route("/favorites", get(favorites))
         .route("/stream/{id}", get(stream))
@@ -375,6 +548,7 @@ pub struct StreamState {
 
     playlists: Arc<RwLock<String>>,
     favorites: Arc<RwLock<String>>,
+    now_playing: Arc<RwLock<NowPlaying>>,
 }
 
 impl Default for StreamState {
@@ -384,6 +558,7 @@ impl Default for StreamState {
             started: Mutex::new(false),
             playlists: Arc::new(RwLock::new("[]".to_string())),
             favorites: Arc::new(RwLock::new("[]".to_string())),
+            now_playing: Arc::new(RwLock::new(NowPlaying::default())),
         }
     }
 }
@@ -437,6 +612,39 @@ pub fn set_stream_favorites(
     Ok(())
 }
 
+/// Angular publica aquí qué suena (canción, estado, posición y cola).
+#[tauri::command]
+pub fn stream_set_now_playing(
+    track_id: Option<String>,
+    status: String,
+    position_secs: f64,
+    duration_secs: f64,
+    queue: Vec<String>,
+    stream_state: TauriState<'_, StreamState>,
+) -> Result<(), String> {
+    let mut now = stream_state
+        .now_playing
+        .write()
+        .map_err(|error| error.to_string())?;
+
+    now.track_id = track_id;
+    now.status = status;
+    now.position_secs = if position_secs.is_finite() {
+        position_secs.max(0.0)
+    } else {
+        0.0
+    };
+    now.duration_secs = if duration_secs.is_finite() {
+        duration_secs.max(0.0)
+    } else {
+        0.0
+    };
+    now.queue = queue;
+    now.updated_at = Some(Instant::now());
+
+    Ok(())
+}
+
 // -------------------------------------------------------------
 // COMANDOS PARA ANGULAR
 // -------------------------------------------------------------
@@ -453,6 +661,65 @@ pub struct StreamInfo {
 
     pub host_id: String,
     pub host_name: String,
+    
+    /// Otras direcciones por las que el teléfono puede probar.
+    pub alt_urls: Vec<String>,
+}
+
+/// Direcciones IPv4 de la red local por las que el teléfono puede llegar,
+/// la mejor primero (192.168.x, luego 10.x, luego 172.16-31.x).
+/// Se ignoran adaptadores virtuales (WSL, Hyper-V, VirtualBox, VMware, Docker...).
+fn local_ipv4_candidates() -> Vec<std::net::Ipv4Addr> {
+    use std::net::IpAddr;
+
+    const VIRTUAL: [&str; 9] = [
+        "vethernet", "wsl", "virtualbox", "vmware", "hyper-v",
+        "docker", "loopback", "vbox", "bluetooth",
+    ];
+
+    let mut found: Vec<(u8, std::net::Ipv4Addr)> = Vec::new();
+
+    if let Ok(interfaces) = local_ip_address::list_afinet_netifas() {
+        for (name, ip) in interfaces {
+            let IpAddr::V4(v4) = ip else { continue };
+
+            if v4.is_loopback() || v4.is_link_local() || v4.is_unspecified() {
+                continue;
+            }
+
+            let lowered = name.to_lowercase();
+
+            if VIRTUAL.iter().any(|word| lowered.contains(word)) {
+                continue;
+            }
+
+            let octets = v4.octets();
+
+            let rank = if octets[0] == 192 && octets[1] == 168 {
+                0
+            } else if octets[0] == 10 {
+                1
+            } else if octets[0] == 172 && (16..=31).contains(&octets[1]) {
+                2
+            } else {
+                continue;
+            };
+
+            found.push((rank, v4));
+        }
+    }
+
+    found.sort_by_key(|(rank, _)| *rank);
+
+    let mut result: Vec<std::net::Ipv4Addr> = Vec::new();
+
+    for (_, ip) in found {
+        if !result.contains(&ip) {
+            result.push(ip);
+        }
+    }
+
+    result
 }
 
 /// Inicia el servidor (la primera vez) y genera un código de
@@ -461,12 +728,27 @@ pub struct StreamInfo {
 pub async fn get_stream_info(
     storage: TauriState<'_, Storage>,
     stream_state: TauriState<'_, StreamState>,
+    app: tauri::AppHandle,
 ) -> Result<StreamInfo, String> {
     let registry = registry_for(&storage, &stream_state)?;
 
-    let ip = local_ip_address::local_ip()
-        .map_err(|error| format!("No se pudo obtener la IP local: {error}"))?;
+    let candidates = local_ipv4_candidates();
 
+    let mut urls: Vec<String> = if candidates.is_empty() {
+        // Respaldo: la dirección que elija el sistema.
+        let ip = local_ip_address::local_ip()
+            .map_err(|error| format!("No se pudo obtener la IP local: {error}"))?;
+
+        vec![format!("http://{ip}:{PORT}")]
+    } else {
+        candidates
+            .iter()
+            .map(|ip| format!("http://{ip}:{PORT}"))
+            .collect()
+    };
+
+    let url = urls.remove(0);
+    let alt_urls: Vec<String> = urls.into_iter().take(2).collect();
     // ---- Arranque (una sola vez, sin carreras) ----
 
     let must_start = {
@@ -502,6 +784,8 @@ pub async fn get_stream_info(
             tracks: Arc::default(),
             playlists: stream_state.playlists.clone(),
             favorites: stream_state.favorites.clone(),
+            now_playing: stream_state.now_playing.clone(),
+            app: app.clone(),
         };
 
         tauri::async_runtime::spawn(async move {
@@ -514,14 +798,15 @@ pub async fn get_stream_info(
     let (pairing_code, expires_at, host_id, host_name) = {
         let mut registry = registry.lock().map_err(|error| error.to_string())?;
 
-        let (code, expires_at) = registry.begin_pairing(now_secs())?;
+        let (code, expires_at) = registry.current_or_begin_pairing(now_secs())?;
         let (host_id, host_name) = registry.host();
 
         (code, expires_at, host_id, host_name)
     };
 
     Ok(StreamInfo {
-        url: format!("http://{ip}:{PORT}"),
+        url,
+        alt_urls,
         pairing_code,
         expires_at,
         host_id,

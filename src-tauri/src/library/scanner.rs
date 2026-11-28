@@ -131,7 +131,8 @@ impl LibraryScanner {
                     track.cover_path = find_cover(
                         covers_directory,
                         &track.id,
-                    );
+                    )
+                    .or(track.cover_path);
 
                     tracks.push(track);
                 }
@@ -298,7 +299,9 @@ fn is_audio_file(path: &Path) -> bool {
 /// Genera un identificador estable para una pista de biblioteca.
 ///
 /// El ID se obtiene mediante un hash de la ruta física.
-fn create_track_id(path: &Path) -> String {
+/// ID estable de una canción (hash de su ruta). Es público para que
+/// las descargas puedan asociar su portada al ID final.
+pub fn create_track_id(path: &Path) -> String {
     let mut hasher = DefaultHasher::new();
 
     path.to_string_lossy().hash(&mut hasher);

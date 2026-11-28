@@ -82,4 +82,7 @@ export interface Track {
 
   coverIcon?: string;
   coverColor?: string;
+
+  /** Portada por dirección web (máxima prioridad). */
+  coverUrl?: string;
 }

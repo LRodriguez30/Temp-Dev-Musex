@@ -169,6 +169,79 @@ export class DownloadService
     signal<Download[]>([]);
 
   /**
+   * Identificadores de descargas que finalizaron durante
+   * la sesión actual de Musex.
+   *
+   * No incluye las descargas restauradas desde el historial.
+   */
+  private readonly sessionCompleted = new Set<string>();
+
+
+  // ===========================================================
+  // IMAGEN DE ÁLBUM (DESCARGAS DE LISTAS)
+  // ===========================================================
+
+  private static readonly ALBUM_COVERS_KEY =
+    'musex.downloads.albumCovers.v1';
+
+  private readonly albumCovers: Record<string, string> =
+    this.loadAlbumCovers();
+
+  /** Guarda la imagen de la lista para aplicarla al añadir a la música. */
+  setAlbumCover(downloadId: string, url: string): void {
+
+    this.albumCovers[downloadId] = url;
+
+    this.saveAlbumCovers();
+  }
+
+  albumCoverFor(downloadId: string): string | null {
+    return this.albumCovers[downloadId] ?? null;
+  }
+
+  forgetAlbumCover(downloadId: string): void {
+
+    if (!(downloadId in this.albumCovers)) {
+      return;
+    }
+
+    delete this.albumCovers[downloadId];
+
+    this.saveAlbumCovers();
+  }
+
+  private loadAlbumCovers(): Record<string, string> {
+
+    try {
+
+      const stored = localStorage.getItem(
+        DownloadService.ALBUM_COVERS_KEY
+      );
+
+      return stored ? JSON.parse(stored) : {};
+
+    } catch {
+
+      return {};
+    }
+  }
+
+  private saveAlbumCovers(): void {
+
+    try {
+
+      localStorage.setItem(
+        DownloadService.ALBUM_COVERS_KEY,
+        JSON.stringify(this.albumCovers)
+      );
+
+    } catch (error) {
+
+      console.error('No se pudo guardar la imagen del álbum:', error);
+    }
+  }
+
+  /**
    * Cola de descargas activas.
    */
   readonly queue =
@@ -323,6 +396,14 @@ export class DownloadService
     return this.completedDownloads();
   }
 
+  /**
+   * Indica si una descarga se completó durante la sesión actual.
+   */
+  isSessionCompleted(downloadId: string): boolean {
+
+    return this.sessionCompleted.has(downloadId);
+  }
+
   // ===========================================================
   // PROVIDERS
   // ===========================================================
@@ -387,10 +468,28 @@ export class DownloadService
   /**
    * Inicia una descarga respetando el límite de simultáneas: si ya
    * hay varias en curso, espera su turno (queda como "pendiente").
+   *
+   * Con `immediate` la descarga arranca ya, sin esperar turno ni
+   * ocupar uno (así se descargan, por ejemplo, las que se piden
+   * desde Explorar aunque haya una lista larga en curso).
    */
   async queueDownload(
-    downloadId: string
+    downloadId: string,
+    options: { immediate?: boolean } = {}
   ): Promise<void> {
+
+    if (options.immediate) {
+
+      const download = this.findDownload(downloadId);
+
+      if (!download || download.status === 'cancelled') {
+        return;
+      }
+
+      await this.startDownload(downloadId);
+
+      return;
+    }
 
     await this.acquireSlot(downloadId);
 
@@ -566,6 +665,7 @@ export class DownloadService
     title: string;
     entries: { id: string; title: string; duration?: number }[];
     truncated: boolean;
+    thumbnail?: string | null;
   }> {
 
     return invoke(
@@ -1339,6 +1439,9 @@ export class DownloadService
 
       return;
     }
+
+    // Registrar que esta descarga terminó durante la sesión actual.
+    this.sessionCompleted.add(downloadId);
 
     const completedDownload:
       Download = {

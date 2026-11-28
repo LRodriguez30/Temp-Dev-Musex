@@ -36,6 +36,8 @@ import { PlayerHandleComponent } from '../../components/player-handle/player-han
 import { ConnectionDialogService } from '../../core/services/connection-dialog.service';
 import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
 
+import { CoverLayer } from '../../core/services/library.service';
+
 import {
   EqualizerService,
   EqTrack
@@ -259,6 +261,15 @@ export class MainLayoutComponent {
 
   readonly pendingCoverFile =
     signal<File | null>(null);
+  
+  readonly coverUrlInput = signal('');
+  readonly pendingCoverUrl = signal<string | null>(null);
+  readonly removeMenuOpen = signal(false);
+  readonly coverLayers = signal<{
+    url: boolean;
+    physical: boolean;
+    metadata: boolean;
+  } | null>(null);
 
   readonly pendingCoverPreviewUrl =
     signal<string | null>(null);
@@ -460,6 +471,9 @@ export class MainLayoutComponent {
 
     this.clearPendingCover();
 
+    this.coverUrlInput.set('');
+    this.removeMenuOpen.set(false);
+    this.coverLayers.set(null);
 
     this.modalService.open(
       'track-details',
@@ -859,6 +873,150 @@ export class MainLayoutComponent {
     });
   }
 
+  // =============================================================
+  // COVER — URL
+  // =============================================================
+
+  applyCoverUrl(): void {
+
+    const raw = this.coverUrlInput().trim();
+
+    if (!raw) {
+      return;
+    }
+
+    let parsed: URL;
+
+    try {
+      parsed = new URL(raw);
+    } catch {
+      this.notificationService.error('La dirección no es válida.');
+      return;
+    }
+
+    if (
+      parsed.protocol !== 'http:' &&
+      parsed.protocol !== 'https:'
+    ) {
+      this.notificationService.error('Usa una dirección http o https.');
+      return;
+    }
+
+    const probe = new Image();
+
+    probe.onload = () => {
+
+      this.clearPendingCover();
+      this.pendingCoverUrl.set(parsed.href);
+
+      const latest = this.editingTrack();
+
+      if (!latest) {
+        return;
+      }
+
+      this.editingTrack.set({
+        ...latest,
+        coverType: 'image',
+        coverIcon: undefined,
+        coverColor: undefined,
+        image: parsed.href
+      });
+    };
+
+    probe.onerror = () => {
+      this.notificationService.error(
+        'No se pudo cargar una imagen de esa dirección.'
+      );
+    };
+
+    probe.src = parsed.href;
+  }
+
+  // =============================================================
+  // COVER — QUITAR POR CAPA
+  // =============================================================
+
+  async toggleRemoveMenu(): Promise<void> {
+
+    if (this.removeMenuOpen()) {
+      this.removeMenuOpen.set(false);
+      return;
+    }
+
+    const track = this.editingTrack();
+
+    if (!track) {
+      return;
+    }
+
+    this.coverLayers.set(null);
+    this.removeMenuOpen.set(true);
+
+    this.coverLayers.set(
+      await this.libraryService.getCoverLayers(track.id)
+    );
+  }
+
+  async removeCoverLayer(layer: CoverLayer): Promise<void> {
+
+    const track = this.editingTrack();
+
+    if (!track) {
+      return;
+    }
+
+    if (layer === 'metadata') {
+
+      const confirmed = await this.confirmDialog.request({
+        title: 'Quitar portada de los metadatos',
+        message:
+          'Se borrará la imagen incrustada dentro del archivo de audio.',
+        confirmLabel: 'Quitar',
+        danger: true
+      });
+
+      if (!confirmed) {
+        return;
+      }
+    }
+
+    try {
+
+      await this.libraryService.removeCoverLayer(track.id, layer);
+
+      this.clearPendingCover();
+
+      // Refleja en el modal lo que quedó después de quitar la capa.
+      const updated = this.libraryService.getTrack(track.id);
+
+      const current = this.editingTrack();
+
+      if (current && updated) {
+        this.editingTrack.set({
+          ...current,
+          image: updated.image,
+          coverType: updated.coverType,
+          coverUrl: updated.coverUrl
+        });
+      }
+
+      this.coverLayers.set(
+        await this.libraryService.getCoverLayers(track.id)
+      );
+
+      this.notificationService.success('Portada quitada.');
+
+    } catch (error) {
+
+      this.notificationService.error(
+        error instanceof Error
+          ? error.message
+          : 'No se pudo quitar la portada.'
+      );
+    }
+  }
+
 
   // =============================================================
   // COVER — ICON
@@ -920,6 +1078,8 @@ export class MainLayoutComponent {
     this.pendingCoverPreviewUrl.set(
       null
     );
+
+    this.pendingCoverUrl.set(null);
   }
 
 
@@ -1035,6 +1195,23 @@ export class MainLayoutComponent {
         );
       }
 
+      // ---------------------------------------------------------
+      // URL COVER
+      // ---------------------------------------------------------
+
+      else if (this.pendingCoverUrl()) {
+
+        const url = this.pendingCoverUrl()!;
+
+        this.libraryService.updateCover(
+          editing.id,
+          {
+            coverType: 'image',
+            image: url,
+            coverUrl: url
+          }
+        );
+      }
 
       // ---------------------------------------------------------
       // ICON COVER

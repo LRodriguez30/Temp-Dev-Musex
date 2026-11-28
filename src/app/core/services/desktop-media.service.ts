@@ -12,9 +12,21 @@ import { IS_ANDROID } from '../platform/invoke';
 import { Track } from '../models/track.model';
 
 import { PlayerService } from './player.service';
+import { PitchService } from './pitch.service';
+import { QueueService } from './queue.service';
+import { ConfirmDialogService } from './confirm-dialog.service';
+import { DownloadService } from './download.service';
+import { SettingsService } from './settings.service';
 
 /** Salto de los botones "adelantar / retroceder" del sistema. */
 const MAX_DRIFT_SECONDS = 1.5;
+
+interface RemotePlay {
+  trackId: string;
+  positionSecs: number;
+  playing: boolean;
+  queue: string[];
+}
 
 /**
  * Puente entre el reproductor de Musex y los controles multimedia
@@ -36,12 +48,20 @@ const MAX_DRIFT_SECONDS = 1.5;
 export class DesktopMediaService {
 
   private readonly player = inject(PlayerService);
+  private readonly queue = inject(QueueService);
+  private readonly settings = inject(SettingsService);
+  private readonly downloads = inject(DownloadService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
+
+  /** Al iniciar, restablece la tonalidad guardada. */
+  private readonly pitch = inject(PitchService);
 
   // Lo último que se envió al sistema
   private trackKey: string | null = null;
   private lastStatus = '';
   private lastPosition = 0;
   private lastPushAt = 0;
+  private lastQueueKey = '';
 
   constructor() {
 
@@ -61,11 +81,34 @@ export class DesktopMediaService {
 
     // Con la ventana oculta, Rust avisa del final de la canción
     // sin depender de los temporizadores de la interfaz.
+    void listen<RemotePlay>(
+      'remote-play',
+      event => void this.handleRemotePlay(event.payload)
+    );
+
     void listen(
       'musex-audio-ended',
       () => window.__musexAudioEvent?.('ended')
     );
 
+    // Cómo se comporta el botón de cerrar la ventana
+    effect(() => {
+
+      const { closeBehavior, closeWarning } =
+        this.settings.state();
+
+      void this.send('set_close_behavior', {
+        quitOnClose: closeBehavior === 'quit',
+        warnOnClose: closeWarning
+      });
+    });
+
+    // Rust pide confirmar antes de cerrar del todo
+    void listen(
+      'close-warning',
+      () => void this.confirmClose()
+    );
+    
     // Angular → sistema
     effect(() => this.sync());
   }
@@ -90,6 +133,14 @@ export class DesktopMediaService {
         void this.send('media_set_playback', {
           status: 'stopped',
           positionSecs: 0
+        });
+
+        void this.send('stream_set_now_playing', {
+          trackId: null,
+          status: 'stopped',
+          positionSecs: 0,
+          durationSecs: 0,
+          queue: []
         });
       }
 
@@ -138,6 +189,13 @@ export class DesktopMediaService {
 
     if (Math.abs(state.currentTime - expected) > MAX_DRIFT_SECONDS) {
       this.pushPlayback(status, state.currentTime, now);
+      return;
+    }
+
+    // ---- Cambió la cola ----
+
+    if (this.queueKeyOf(state.queue) !== this.lastQueueKey) {
+      this.pushNowPlaying(status, state.currentTime, track);
     }
   }
 
@@ -155,6 +213,97 @@ export class DesktopMediaService {
       status,
       positionSecs: position
     });
+
+    this.pushNowPlaying(status, position, this.player.getCurrentTrack());
+  }
+
+  /**
+   * Publica a Rust qué suena (para que un teléfono pueda continuarlo).
+   */
+  private pushNowPlaying(
+    status: string,
+    position: number,
+    track: Track | undefined
+  ): void {
+
+    const queue = this.player.state().queue;
+
+    this.lastQueueKey = this.queueKeyOf(queue);
+
+    void this.send('stream_set_now_playing', {
+      trackId: track?.id ?? null,
+      status,
+      positionSecs: position,
+      durationSecs: track?.duration ?? 0,
+      queue
+    });
+  }
+
+  /** Huella barata de la cola (longitud + primera + última). */
+  private queueKeyOf(queue: string[]): string {
+    return `${queue.length}|${queue[0] ?? ''}|${queue[queue.length - 1] ?? ''}`;
+  }
+
+  /**
+   * Un teléfono pide continuar una canción aquí (Handoff).
+   */
+  private async handleRemotePlay(request: RemotePlay): Promise<void> {
+
+    if (!this.player.getTrack(request.trackId)) {
+      return;
+    }
+
+    const known = request.queue.filter(id => this.player.getTrack(id));
+
+    if (known.length > 0) {
+      this.queue.setQueue(known);
+    }
+
+    await this.player.playTrack(request.trackId, known.length === 0);
+
+    if (request.positionSecs > 1) {
+      await this.player.seek(request.positionSecs);
+    }
+
+    if (!request.playing) {
+      await this.player.togglePlay();
+    }
+  }
+
+  private async confirmClose(): Promise<void> {
+
+    const activeDownloads =
+      this.downloads.queue().filter(
+        item =>
+          item.status === 'downloading' ||
+          item.status === 'pending'
+      ).length;
+
+    const notes: string[] = [];
+
+    if (this.player.state().playing) {
+      notes.push('La música que está sonando se detendrá.');
+    }
+
+    if (activeDownloads > 0) {
+      notes.push(
+        activeDownloads === 1
+          ? 'Hay 1 descarga en curso y se cancelará.'
+          : `Hay ${activeDownloads} descargas en curso y se cancelarán.`
+      );
+    }
+
+    const confirmed = await this.confirmDialog.request({
+      title: 'Cerrar Musex',
+      message: '¿Quieres cerrar Musex por completo?',
+      confirmLabel: 'Cerrar Musex',
+      danger: true,
+      warning: notes.join(' ')
+    });
+
+    if (confirmed) {
+      await this.send('quit_app', {});
+    }
   }
 
   private async send(

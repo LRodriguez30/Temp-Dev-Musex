@@ -1,157 +1,387 @@
-@if (!track()) {
+<div class="lyrics-root" [style.--lyrics-size]="fontSize() + 'px'">
 
-  <div class="lyrics-state">
-    <p>Reproduce una canción para ver su letra.</p>
-  </div>
+  @if (!track()) {
 
-} @else if (editing()) {
+    <!-- =====================================================
+         SIN CANCIÓN
+    ====================================================== -->
 
-  <div class="lyrics-editor">
+    <div class="lyrics-state">
 
-    <p class="lyrics-hint">
-      Pega o escribe la letra. Si incluye tiempos
-      (<code>[01:23.45]</code>) se mostrará sincronizada.
-    </p>
+      <span class="lyrics-glyph" aria-hidden="true">♪</span>
 
-    <textarea
-      class="lyrics-textarea"
-      rows="14"
-      spellcheck="false"
-      placeholder="Escribe la letra aquí..."
-      [value]="draft()"
-      (input)="onDraft($event)"
-    ></textarea>
+      <p>Reproduce una canción para ver su letra.</p>
 
-    <div class="lyrics-actions">
-      <button type="button" class="lyrics-btn" (click)="cancelEdit()">
-        Cancelar
-      </button>
-
-      <button
-        type="button"
-        class="lyrics-btn is-primary"
-        [disabled]="!draft().trim()"
-        (click)="saveEdit()"
-      >
-        Guardar
-      </button>
     </div>
 
-  </div>
+  } @else if (editing()) {
 
-} @else {
+    <!-- =====================================================
+         EDITOR
+    ====================================================== -->
 
-  @switch (status()) {
+    <div class="editor">
 
-    @case ('loading') {
+      <header class="editor-head">
 
-      <div class="lyrics-skeleton" aria-label="Buscando letra">
-        @for (width of [70, 90, 55, 80, 65, 85, 50]; track $index) {
-          <span [style.width.%]="width"></span>
-        }
-      </div>
-    }
+        <div class="editor-title">
 
-    @case ('instrumental') {
+          <strong>Editar letra</strong>
 
-      <div class="lyrics-state">
-        <span class="lyrics-glyph">♪</span>
-        <p>Esta canción es instrumental.</p>
-      </div>
-    }
+          <span>{{ track()?.title }} · {{ track()?.artist }}</span>
 
-    @case ('notfound') {
-
-      <div class="lyrics-state">
-        <p>No encontramos la letra de esta canción.</p>
-
-        <div class="lyrics-actions">
-          <button type="button" class="lyrics-btn" (click)="retry()">
-            Buscar de nuevo
-          </button>
-
-          <button type="button" class="lyrics-btn is-primary" (click)="startEdit()">
-            Pegar letra
-          </button>
         </div>
-      </div>
-    }
 
-    @case ('error') {
-
-      <div class="lyrics-state">
-        <p>No se pudo buscar la letra. Revisa tu conexión.</p>
-
-        <div class="lyrics-actions">
-          <button type="button" class="lyrics-btn" (click)="retry()">
-            Reintentar
-          </button>
-
-          <button type="button" class="lyrics-btn is-primary" (click)="startEdit()">
-            Pegar letra
-          </button>
-        </div>
-      </div>
-    }
-
-    @case ('ready') {
-
-      @if (lyrics(); as data) {
-
-        <div
-          class="lyrics-body"
-          (wheel)="onManualScroll()"
-          (touchmove)="onManualScroll()"
+        <span
+          class="editor-format"
+          [class.is-synced]="isSynced()"
+          [attr.title]="isSynced()
+            ? 'Se guardará sincronizada'
+            : 'Añade al menos dos marcas de tiempo para sincronizarla'"
         >
-
-          @if (data.synced) {
-
-            <div class="lyrics-lines">
-              @for (line of data.synced; track $index) {
-
-                <button
-                  type="button"
-                  class="lyric-line"
-                  [class.is-active]="$index === activeIndex()"
-                  [class.is-past]="$index < activeIndex()"
-                  [class.is-break]="!line.text"
-                  (click)="seekTo(line)"
-                >
-                  {{ line.text || '♪' }}
-                </button>
-
-              }
-            </div>
-
+          <i aria-hidden="true"></i>
+          @if (isSynced()) {
+            Sincronizada · {{ stampedCount() }} líneas
           } @else {
-
-            <pre class="lyrics-plain">{{ data.plain }}</pre>
+            Texto plano
           }
+        </span>
 
-          <footer class="lyrics-footer">
+      </header>
 
-            <span>
-              {{
-                data.source === 'manual'
-                  ? 'Letra guardada por ti'
-                  : data.synced
-                    ? 'Letra sincronizada · LRCLIB'
-                    : 'Letra sin sincronizar · LRCLIB'
-              }}
-            </span>
+      <p class="editor-hint">
+        Pega o escribe la letra. Para sincronizarla, reproduce la canción,
+        pon el cursor en una línea y pulsa
+        <b>Marcar línea</b> (<kbd>Alt</kbd>+<kbd>T</kbd>) cuando empiece
+        a cantarse.
+      </p>
 
-            <span class="lyrics-footer-actions">
-              <button type="button" (click)="startEdit()">Editar</button>
+      <!-- Herramientas -->
 
-              @if (data.source === 'manual') {
-                <button type="button" (click)="discardStored()">Quitar</button>
-              }
-            </span>
+      <div class="editor-tools">
 
-          </footer>
+        <button
+          type="button"
+          class="tool tool-accent"
+          title="Poner el tiempo actual en la línea del cursor (Alt+T)"
+          (click)="markLine()"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="13" r="8" />
+            <path d="M12 9v4l2 2" />
+            <path d="M9 2h6" />
+          </svg>
+          Marcar línea
+        </button>
+
+        <span class="tool-clock" title="Tiempo actual de la canción">
+          {{ nowLabel() }}
+        </span>
+
+        <button
+          type="button"
+          class="tool tool-icon"
+          [attr.aria-label]="playing() ? 'Pausar' : 'Reproducir'"
+          [attr.title]="playing() ? 'Pausar' : 'Reproducir'"
+          (click)="togglePlay()"
+        >
+          @if (playing()) {
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="5" width="4" height="14" rx="1" />
+              <rect x="14" y="5" width="4" height="14" rx="1" />
+            </svg>
+          } @else {
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          }
+        </button>
+
+        <span class="tool-gap"></span>
+
+        <button
+          type="button"
+          class="tool"
+          title="Pegar desde el portapapeles"
+          (click)="pasteFromClipboard()"
+        >
+          Pegar
+        </button>
+
+        <button
+          type="button"
+          class="tool"
+          title="Dejar la letra sin tiempos"
+          [disabled]="stampedCount() === 0"
+          (click)="stripTimes()"
+        >
+          Quitar tiempos
+        </button>
+
+        <button
+          type="button"
+          class="tool"
+          [disabled]="!draft()"
+          (click)="clearDraft()"
+        >
+          Vaciar
+        </button>
+
+      </div>
+
+      <!-- Texto -->
+
+      <textarea
+        #editor
+        class="editor-text"
+        spellcheck="false"
+        aria-label="Letra de la canción"
+        placeholder="[00:12.30] Primera línea de la letra&#10;[00:16.80] Segunda línea&#10;..."
+        [value]="draft()"
+        (input)="onDraft($event)"
+        (keydown)="onEditorKey($event)"
+      ></textarea>
+
+      <div class="editor-meta">
+
+        <span>{{ lineCount() }} líneas · {{ draft().length }} caracteres</span>
+
+        <span class="editor-keys">
+          <kbd>Ctrl</kbd>+<kbd>Enter</kbd> guardar · <kbd>Esc</kbd> cancelar
+        </span>
+
+      </div>
+
+      <!-- Acciones -->
+
+      <footer class="editor-actions">
+
+        @if (confirmDiscard()) {
+
+          <span class="editor-warning">Tienes cambios sin guardar.</span>
+
+          <button type="button" class="lyrics-btn" (click)="keepEditing()">
+            Seguir editando
+          </button>
+
+          <button type="button" class="lyrics-btn is-danger" (click)="cancelEdit()">
+            Descartar
+          </button>
+
+        } @else {
+
+          <button type="button" class="lyrics-btn" (click)="cancelEdit()">
+            Cancelar
+          </button>
+
+          <button
+            type="button"
+            class="lyrics-btn is-primary"
+            [disabled]="!draft().trim() || !dirty()"
+            (click)="saveEdit()"
+          >
+            Guardar
+          </button>
+        }
+
+      </footer>
+
+    </div>
+
+  } @else {
+
+    @switch (status()) {
+
+      <!-- =====================================================
+           CARGANDO
+      ====================================================== -->
+
+      @case ('loading') {
+
+        <div class="lyrics-skeleton" role="status" aria-label="Buscando letra">
+          @for (width of [70, 90, 55, 80, 65, 85, 50]; track $index) {
+            <span [style.width.%]="width"></span>
+          }
+        </div>
+      }
+
+      @case ('instrumental') {
+
+        <div class="lyrics-state">
+
+          <span class="lyrics-glyph" aria-hidden="true">♪</span>
+
+          <p>Esta canción es instrumental.</p>
 
         </div>
       }
+
+      @case ('notfound') {
+
+        <div class="lyrics-state">
+
+          <span class="lyrics-glyph" aria-hidden="true">♪</span>
+
+          <p>No encontramos la letra de esta canción.</p>
+
+          <div class="lyrics-actions">
+
+            <button type="button" class="lyrics-btn" (click)="retry()">
+              Buscar de nuevo
+            </button>
+
+            <button type="button" class="lyrics-btn is-primary" (click)="startEdit()">
+              Escribir letra
+            </button>
+
+          </div>
+
+        </div>
+      }
+
+      @case ('error') {
+
+        <div class="lyrics-state">
+
+          <p>No se pudo buscar la letra. Revisa tu conexión.</p>
+
+          <div class="lyrics-actions">
+
+            <button type="button" class="lyrics-btn" (click)="retry()">
+              Reintentar
+            </button>
+
+            <button type="button" class="lyrics-btn is-primary" (click)="startEdit()">
+              Escribir letra
+            </button>
+
+          </div>
+
+        </div>
+      }
+
+      <!-- =====================================================
+           LETRA
+      ====================================================== -->
+
+      @case ('ready') {
+
+        @if (lyrics(); as data) {
+
+          <div
+            class="lyrics-body"
+            (wheel)="onManualScroll()"
+            (touchmove)="onManualScroll()"
+          >
+
+            <div class="lyrics-bar">
+
+              <span
+                class="lyrics-source"
+                [class.is-synced]="!!data.synced"
+              >
+                <i aria-hidden="true"></i>
+                {{ sourceLabel(data) }}
+              </span>
+
+              <span class="lyrics-bar-actions">
+
+                <button
+                  type="button"
+                  class="bar-btn"
+                  aria-label="Letra más pequeña"
+                  title="Letra más pequeña"
+                  [disabled]="!canShrink()"
+                  (click)="shrink()"
+                >
+                  A<small>−</small>
+                </button>
+
+                <button
+                  type="button"
+                  class="bar-btn"
+                  aria-label="Letra más grande"
+                  title="Letra más grande"
+                  [disabled]="!canGrow()"
+                  (click)="grow()"
+                >
+                  A<small>+</small>
+                </button>
+
+                <button
+                  type="button"
+                  class="bar-btn bar-btn-wide"
+                  title="Editar o sincronizar la letra"
+                  (click)="startEdit()"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                  Editar
+                </button>
+
+                @if (data.source === 'manual') {
+
+                  <button
+                    type="button"
+                    class="bar-btn bar-btn-wide"
+                    title="Quitar mi letra y volver a buscar en línea"
+                    (click)="discardStored()"
+                  >
+                    Quitar
+                  </button>
+                }
+
+              </span>
+
+            </div>
+
+            @if (data.synced) {
+
+              <div class="lyrics-lines">
+
+                @for (line of data.synced; track $index) {
+
+                  <button
+                    type="button"
+                    class="lyric-line"
+                    [class.is-active]="$index === activeIndex()"
+                    [class.is-past]="$index < activeIndex()"
+                    [class.is-break]="!line.text"
+                    (click)="seekTo(line)"
+                  >
+                    {{ line.text || '♪' }}
+                  </button>
+                }
+
+              </div>
+
+            } @else {
+
+              <pre class="lyrics-plain">{{ data.plain }}</pre>
+            }
+
+          </div>
+        }
+      }
     }
   }
-}
+
+</div>
