@@ -14,13 +14,13 @@
           </p>
 
           <h1 class="mt-2 text-[28px] font-semibold leading-tight tracking-[-0.02em] text-white">
-            {{ isAndroid ? 'Escritorio' : 'Conectar móvil' }}
+            {{ isAndroid ? 'Escritorio' : 'Vincular teléfono' }}
           </h1>
 
           <p class="mt-1 text-[13px] text-white/45">
             {{ isAndroid
               ? 'Escucha la música de tu PC y sincroniza tus playlists y favoritos.'
-              : 'Vincula tu teléfono escaneando el código. Cada teléfono recibe su propio acceso.' }}
+              : 'Escucha tu biblioteca en el teléfono con Musex o Musex Bridge. Cada teléfono recibe su propio acceso.' }}
           </p>
 
         </header>
@@ -273,39 +273,55 @@
               <div class="min-w-0">
 
                 <h2 class="text-[15px] font-semibold text-white">
-                  Escanea desde Musex en tu teléfono
+                  Escanea este código con tu teléfono
                 </h2>
 
-                <p class="mt-1.5 text-[12px] leading-relaxed text-white/50">
-                  El teléfono y este equipo deben estar en la misma red Wi-Fi.
-                  El código sirve para <span class="text-white/80">un solo teléfono</span>
-                  y vence en 5 minutos.
+                <ol class="mt-2 list-decimal space-y-1 pl-4 text-[12px] leading-relaxed text-white/55">
+                  <li>Abre <span class="text-white/80">Musex</span> o <span class="text-white/80">Musex Bridge</span>.</li>
+                  <li>Entra en <span class="text-white/80">Conexión</span> y toca «Escanear código QR».</li>
+                  <li>Apunta la cámara a este código.</li>
+                </ol>
+
+                <p class="mt-2 text-[12px] leading-relaxed text-white/40">
+                  El teléfono y el PC deben estar en la misma red Wi-Fi. Cada código sirve para un solo teléfono.
                 </p>
 
                 @if (qr()) {
-
                   <p class="mt-3 text-[12px] font-medium"
                     [class]="secondsLeft() > 30 ? 'text-[var(--musex-accent)]' : 'text-amber-300'">
-                    Vence en {{ countdown() }}
+                    Válido por {{ countdown() }}
                   </p>
-
                 }
 
                 <button
                   type="button"
-                  class="mt-3 h-9 rounded-lg border border-white/10 bg-white/[0.04] px-3.5 text-[12px] font-medium text-white/80 transition hover:bg-white/[0.07]"
-                  (click)="generate()"
+                  class="mt-3 h-9 rounded-lg border border-white/10 bg-white/[0.04] px-3.5 text-[12px] font-medium text-white/80 transition hover:bg-white/[0.07] disabled:opacity-50"
+                  [disabled]="regenerating()"
+                  (click)="generate(true)"
                 >
-                  Generar código nuevo
+                  {{ regenerating() ? 'Renovando…' : 'Renovar código QR' }}
                 </button>
 
-                @if (hostInfo(); as host) {
+                <details class="mt-4 text-[12px] text-white/50">
+                  <summary class="cursor-pointer text-white/70">¿No logra conectar?</summary>
 
-                  <p class="mt-3 truncate font-mono text-[11px] text-white/30">
-                    {{ host.hostName }} · {{ host.url }}
-                  </p>
+                  <ul class="mt-2 list-disc space-y-1 pl-4 leading-relaxed">
+                    <li>Verifica que ambos estén en la misma Wi-Fi (sin red de invitados ni VPN).</li>
+                    <li>En el firewall de Windows permite Musex en redes privadas (puerto 47800).</li>
+                    <li>
+                      Prueba abrir en el navegador del teléfono
+                      <span class="font-mono text-white/70">{{ addresses()[0] }}/ping</span>:
+                      si responde 401, la red funciona.
+                    </li>
+                  </ul>
 
-                }
+                  @if (addresses().length > 1) {
+                    <p class="mt-2">Otras direcciones del PC:</p>
+                    @for (address of addresses().slice(1); track address) {
+                      <p class="font-mono text-white/40">{{ address }}</p>
+                    }
+                  }
+                </details>
 
               </div>
 
