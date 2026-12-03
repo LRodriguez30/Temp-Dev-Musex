@@ -726,6 +726,7 @@ fn local_ipv4_candidates() -> Vec<std::net::Ipv4Addr> {
 /// vinculación nuevo para el QR.
 #[tauri::command]
 pub async fn get_stream_info(
+    force: Option<bool>,
     storage: TauriState<'_, Storage>,
     stream_state: TauriState<'_, StreamState>,
     app: tauri::AppHandle,
@@ -748,7 +749,7 @@ pub async fn get_stream_info(
     };
 
     let url = urls.remove(0);
-    let alt_urls: Vec<String> = urls.into_iter().take(2).collect();
+    let alt_urls: Vec<String> = urls.into_iter().take(3).collect();
     // ---- Arranque (una sola vez, sin carreras) ----
 
     let must_start = {
@@ -798,7 +799,12 @@ pub async fn get_stream_info(
     let (pairing_code, expires_at, host_id, host_name) = {
         let mut registry = registry.lock().map_err(|error| error.to_string())?;
 
-        let (code, expires_at) = registry.current_or_begin_pairing(now_secs())?;
+        // antes: let (code, expires_at) = registry.current_or_begin_pairing(now_secs())?;
+        let (code, expires_at) = if force.unwrap_or(false) {
+            registry.begin_pairing(now_secs())?
+        } else {
+            registry.current_or_begin_pairing(now_secs())?
+        };
         let (host_id, host_name) = registry.host();
 
         (code, expires_at, host_id, host_name)

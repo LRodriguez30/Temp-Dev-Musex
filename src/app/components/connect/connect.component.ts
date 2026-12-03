@@ -81,6 +81,13 @@ export class ConnectComponent implements OnInit, OnDestroy {
   readonly hostInfo = signal<StreamInfo | null>(null);
   readonly secondsLeft = signal(0);
 
+  readonly regenerating = signal(false);
+
+  addresses(): string[] {
+    const host = this.hostInfo();
+    return host ? [host.url, ...(host.altUrls ?? [])] : [];
+  }
+
   private timer: ReturnType<typeof setInterval> | null = null;
 
   private expiresAt = 0;
@@ -109,13 +116,17 @@ export class ConnectComponent implements OnInit, OnDestroy {
   // ESCRITORIO
   // ===========================================================
 
-  async generate(): Promise<void> {
+  async generate(force = false): Promise<void> {
 
     this.error.set('');
 
+    if (force) {
+      this.regenerating.set(true);
+    }
+
     try {
 
-      const info = await invoke<StreamInfo>('get_stream_info');
+      const info = await invoke<StreamInfo>('get_stream_info', { force });
 
       const alts = (info.altUrls ?? [])
         .map(alt => `&alt=${encodeURIComponent(alt)}`)
@@ -131,14 +142,16 @@ export class ConnectComponent implements OnInit, OnDestroy {
       this.expiresAt = info.expiresAt;
       this.secondsLeft.set(this.remaining());
 
-      this.qr.set(
-        await QRCode.toDataURL(link, { width: 480, margin: 1 })
-      );
+      this.qr.set(await QRCode.toDataURL(link, { width: 480, margin: 1 }));
 
     } catch (error) {
 
       this.qr.set('');
       this.error.set(String(error));
+
+    } finally {
+
+      this.regenerating.set(false);
     }
   }
 
